@@ -1,1130 +1,753 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark" data-font-scale="standard" data-motion="light">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>PocketNAS Pro v3.3.6 · 工业高密度 NAS 控制台</title>
+  <title>PocketNAS Pro v3.4.1 · 控制台</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20260901_336">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261015_341">
 </head>
 <body>
 
   <div class="app-shell">
-    
-    <!-- ================= 顶置 HUD 工业风格控制栏 (移动端 2x4 双行全宽免滑动导航) ================= -->
-    <header class="hud-header">
-      
-      <!-- 第一排：品牌与控制栏 -->
-      <div class="header-top-row">
-        <div class="brand-section">
-          <div class="brand-glyph" title="PocketNAS Pro Core">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4" width="18" height="6" rx="2"></rect>
-              <rect x="3" y="14" width="18" height="6" rx="2"></rect>
-              <line x1="7" y1="7" x2="7.01" y2="7"></line>
-              <line x1="7" y1="17" x2="7.01" y2="17"></line>
-              <circle cx="17" cy="7" r="1" fill="currentColor"></circle>
-              <circle cx="17" cy="17" r="1" fill="currentColor"></circle>
-            </svg>
-          </div>
-          <div class="brand-meta">
-            <div class="brand-title-line">
-              <span class="brand-title">PocketNAS</span>
-              <span class="status-tag green compact"><span class="dot ok"></span>在线</span>
-              <div class="mini-meta-chips" id="header-mini-chips">
-                <span class="chip-soc" id="chip-soc-val">ARM64</span>
-                <span class="chip-os" id="chip-os-val">A14</span>
-                <span class="chip-root" id="chip-root-val">KSU</span>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        <!-- 帮助、设置、健康、主题、刷新等常用控制按钮 -->
-        <div class="hud-actions">
-          <button class="btn-hud" onclick="openHelpModal()" title="连接教程与排错指南">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-            <span>帮助</span>
-          </button>
-          <button class="btn-hud" onclick="openSettingsModal()" title="偏好与界面控制中心">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-            <span>设置</span>
-          </button>
-          <div class="status-tag cyan" id="health-badge">
-            <span>健康 100%</span>
+    <!-- ================= 顶部五栏导航 (概览 / AList / 文件闪传 / 远程互联 / 设置) ================= -->
+    <header class="top-navbar">
+      <div class="brand-area">
+        <div class="brand-logo" title="PocketNAS Pro v3.4.1">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="6" rx="2"></rect>
+            <rect x="3" y="14" width="18" height="6" rx="2"></rect>
+            <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            <line x1="7" y1="17" x2="7.01" y2="17"></line>
+          </svg>
+        </div>
+        <div class="brand-info">
+          <div class="brand-title-row">
+            <span class="brand-name">PocketNAS</span>
+            <span class="version-pill">v3.4.1</span>
           </div>
-          <button class="btn-hud-icon" id="theme-toggle-btn" onclick="toggleThemeNext()" title="切换明暗色彩主题">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="theme-icon-svg"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-          </button>
-          <button class="btn-hud-icon" onclick="handleQuickRun()" title="立即同步遥测数据">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-          </button>
+          <div class="brand-sub-row">
+            <span class="dot-online"></span>
+            <span id="chip-soc-val">ARM64</span>
+            <span>·</span>
+            <span id="chip-os-val">Android</span>
+            <span>·</span>
+            <span id="last-update">在线</span>
+          </div>
         </div>
       </div>
 
-      <!-- 第二排：2x4 双行紧凑全宽导航栏 (在操作栏正下方，免横向滑动，单手一按即切) -->
-      <div class="header-nav-row">
-        <nav class="hud-nav-rail nav-grid-2x4" id="main-hud-nav">
-          <button class="hud-nav-btn active" data-tab="tab-overview" id="nav-item-overview">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg>
-            <span>全景看板</span>
-          </button>
-          <button class="hud-nav-btn" data-tab="tab-storage" id="nav-item-storage">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
-            <span>存储空间</span>
-          </button>
-          <button class="hud-nav-btn" data-tab="tab-network" id="nav-item-network">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="6" height="6" rx="1"></rect><rect x="16" y="2" width="6" height="6" rx="1"></rect><rect x="9" y="16" width="6" height="6" rx="1"></rect><path d="M5 8v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"></path><line x1="12" y1="13" x2="12" y2="16"></line></svg>
-            <span>设备连接</span>
-          </button>
-          <button class="hud-nav-btn" data-tab="tab-services" id="nav-item-services">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"></rect><rect x="2" y="14" width="20" height="7" rx="2"></rect><line x1="6" y1="6.5" x2="6.01" y2="6.5"></line><line x1="6" y1="17.5" x2="6.01" y2="17.5"></line></svg>
-            <span>NAS 服务</span>
-          </button>
-          <button class="hud-nav-btn" data-tab="tab-alist" id="nav-item-alist">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-            <span>文件管理</span>
-          </button>
-          <button class="hud-nav-btn" data-tab="tab-fsend" id="nav-item-fsend">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
-            <span>文件上传</span>
-          </button>
-          <button class="hud-nav-btn" data-tab="tab-speedtest" id="nav-item-speedtest">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>
-            <span>传输测速</span>
-          </button>
-          <button class="hud-nav-btn" data-tab="tab-tailscale" id="nav-item-tailscale">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
-            <span>Tailscale</span>
-          </button>
-        </nav>
-      </div>
+      <!-- 五栏导航：概览 | AList | 文件闪传 | 远程互联 | 设置 -->
+      <nav class="nav-tabs" id="main-hud-nav">
+        <button class="nav-tab-btn active" data-tab="tab-overview" id="nav-item-overview">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg>
+          <span>概览</span>
+        </button>
+        <button class="nav-tab-btn" data-tab="tab-alist" id="nav-item-alist">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          <span>AList</span>
+        </button>
+        <button class="nav-tab-btn" data-tab="tab-fsend" id="nav-item-fsend">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
+          <span>文件闪传</span>
+        </button>
+        <button class="nav-tab-btn" data-tab="tab-remote" id="nav-item-remote">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          <span>互联</span>
+        </button>
+        <button class="nav-tab-btn" data-tab="tab-settings" id="nav-item-settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>设置</span>
+        </button>
+      </nav>
 
+      <div class="top-actions">
+        <button class="pill-btn" onclick="openHelpModal()" title="连接说明">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+          <span>说明</span>
+        </button>
+        <button class="icon-btn" id="theme-toggle-btn" onclick="toggleThemeNext()" title="切换深浅主题">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="theme-icon-svg"><circle cx="12" cy="12" r="5"></circle></svg>
+        </button>
+        <button class="icon-btn" onclick="handleQuickRun()" title="刷新状态">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+        </button>
+      </div>
     </header>
 
-    <!-- ================= 页面主体容器 ================= -->
-    <main class="main-viewport">
+    <!-- ================= 主视图区域 ================= -->
+    <main>
 
-      <!-- ================= TAB 1: 全景看板 (Overview) ================= -->
-      <div id="tab-overview" class="tab-view active">
-        
-        <!-- 第一行：4 列高密度硬件与资源矩阵 -->
-        <section class="grid-4-telemetry layout-row-1">
-          
+      <!-- ================= TAB 1: 概览 (Overview) ================= -->
+      <section id="tab-overview" class="tab-view active">
+
+        <!-- 顶部连接横幅 -->
+        <div class="hero-banner">
+          <div class="hero-left">
+            <div class="hero-greeting-row">
+              <h1 class="hero-title" id="device-market-name">PocketNAS</h1>
+              <span class="badge-pill emerald" id="health-badge">● 运行正常</span>
+              <span class="badge-pill star" id="hero-starvpn-badge" onclick="switchTab('tab-remote')" style="cursor:pointer;">✨ 星空组网待配置</span>
+            </div>
+            <div class="hero-ip-row">
+              <div>
+                <span>局域网 IP：</span>
+                <span class="ip-chip" onclick="copyCurrentLANIP()" title="点击复制局域网 IP">
+                  <strong id="net-ip-tag">127.0.0.1</strong>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                </span>
+              </div>
+              <div>
+                <span>星空组网 IP：</span>
+                <span class="ip-chip" onclick="copyCurrentStarIP()" title="点击复制星空组网 IP">
+                  <strong id="hero-star-ip-val">未连接</strong>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button class="btn-primary-grad" onclick="copyQuickWebDAV()">
+              <span>复制 WebDAV 地址</span>
+            </button>
+            <button class="btn-soft" onclick="copyQuickFSend()">
+              <span>复制闪传地址</span>
+            </button>
+            <button class="btn-soft" onclick="copyQuickFTP()">
+              <span>复制 FTP 地址</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 三大核心指标卡片：存储空间 / 供电与电池 / 系统与网络 -->
+        <div class="metrics-grid-3">
+
           <!-- 1. 存储空间 -->
-          <div class="cyber-card card-storage">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect></svg>
-                <span>存储空间</span>
-              </div>
-              <div style="display:flex; align-items:center; gap:4px;">
-                <span id="storage-pct-badge" class="status-tag cyan" style="font-size:0.75em; padding:1px 5px;">--% 已用</span>
-                <button class="btn-hud" style="padding:1px 5px; font-size:0.75em;" onclick="triggerStorageRescan()">重计</button>
-              </div>
-            </div>
-            <div class="card-body-compact">
-              <div class="hero-metric-row">
-                <span class="num-hud" id="storage-used">--</span>
-                <span class="num-hud-sub" id="storage-total">/ --</span>
-              </div>
-              <div class="card-hud-footer">
-                <span>可用: <strong id="storage-free">--</strong></span>
-                <span style="color:var(--accent-cyan); font-family:var(--font-mono); font-size:0.8em;">/data/media/0</span>
-              </div>
-
-              <!-- 小米风格多段胶囊比例柱条 -->
-              <div class="multi-seg-bar" id="overview-storage-bar" title="存储空间深度分类">
-                <div class="seg seg-app" style="width: 0%;" title="应用和数据"></div>
-                <div class="seg seg-img" style="width: 0%;" title="图片相册"></div>
-                <div class="seg seg-aud" style="width: 0%;" title="音乐音频"></div>
-                <div class="seg seg-vid" style="width: 0%;" title="视频媒体"></div>
-                <div class="seg seg-apk" style="width: 0%;" title="安装包 (APK)"></div>
-                <div class="seg seg-doc" style="width: 0%;" title="文档书籍"></div>
-                <div class="seg seg-arch" style="width: 0%;" title="压缩归档"></div>
-                <div class="seg seg-oth" style="width: 0%;" title="系统/其他"></div>
-              </div>
-
-              <!-- 8 类深度分类数据紧凑芯片网格 -->
-              <div class="dense-chip-grid">
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#f59e0b;"></span><span>应用数据</span></div>
-                  <span class="chip-val" id="ov-cat-app">--</span>
+          <div class="m3-card">
+            <div class="card-header">
+              <div class="card-title-group">
+                <div class="card-icon blue">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
                 </div>
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#a855f7;"></span><span>视频媒体</span></div>
-                  <span class="chip-val" id="ov-cat-vid">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#f97316;"></span><span>图片相册</span></div>
-                  <span class="chip-val" id="ov-cat-img">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#10b981;"></span><span>文档书籍</span></div>
-                  <span class="chip-val" id="ov-cat-doc">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#ef4444;"></span><span>音乐音频</span></div>
-                  <span class="chip-val" id="ov-cat-aud">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#06b6d4;"></span><span>压缩归档</span></div>
-                  <span class="chip-val" id="ov-cat-arch">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#3b82f6;"></span><span>安装包</span></div>
-                  <span class="chip-val" id="ov-cat-apk">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <div class="chip-label"><span class="dot" style="background:#64748b;"></span><span>系统/其他</span></div>
-                  <span class="chip-val" id="ov-cat-oth">--</span>
-                </div>
-              </div>
-
-              <div class="hud-endurance-box">
-                <span style="font-size:0.78em; color:var(--text-dim);">Go 异步扫描 (待机约 0.3W)</span>
-                <strong class="val" style="font-size:0.82em; color:var(--accent-emerald);">● 数据已就绪</strong>
-              </div>
-            </div>
-          </div>
-
-          <!-- 2. 运行内存 -->
-          <div class="cyber-card card-ram">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-emerald)" stroke-width="2"><path d="M6 19v-3M10 19v-3M14 19v-3M18 19v-3M6 5v3M10 5v3M14 5v3M18 5v3M2 8h20v8H2z"/></svg>
-                <span>运行内存</span>
-              </div>
-              <div style="display:flex; align-items:center; gap:4px;">
-                <span id="ram-pct-badge" class="status-tag green" style="font-size:0.75em; padding:1px 5px;">--% 已用</span>
-                <span class="status-tag" style="font-size:0.72em; padding:1px 4px;">LPDDR</span>
-              </div>
-            </div>
-            <div class="card-body-compact">
-              <div class="hero-metric-row">
-                <span class="num-hud" id="ram-used">--</span>
-                <span class="num-hud-sub" id="ram-total">/ --</span>
-              </div>
-              <div class="card-hud-footer">
-                <span>ZRAM: <strong id="zram-used">--</strong></span>
-                <span>页缓存: <strong id="cache-used">--</strong></span>
-              </div>
-
-              <!-- 内存构成比例条 -->
-              <div class="multi-seg-bar" title="物理内存与压缩置换构成">
-                <div class="seg seg-mem-active" id="seg-mem-used-bar" style="width: 30%;" title="已用内存"></div>
-                <div class="seg seg-mem-cached" id="seg-mem-cached-bar" style="width: 15%;" title="页缓存"></div>
-                <div class="seg seg-mem-zram" id="seg-mem-zram-bar" style="width: 10%;" title="ZRAM 压缩"></div>
-                <div class="seg seg-mem-free" id="seg-mem-free-bar" style="width: 45%;" title="空闲可用"></div>
-              </div>
-
-              <div class="bat-matrix-hud">
-                <div class="bm-cell">
-                  <div class="lbl">可用内存</div>
-                  <div class="val green" id="ram-free">--</div>
-                  <div class="sub">物理驻留</div>
-                </div>
-                <div class="bm-cell">
-                  <div class="lbl">页缓存</div>
-                  <div class="val" id="ram-cached-val">--</div>
-                  <div class="sub">Buffers</div>
-                </div>
-                <div class="bm-cell">
-                  <div class="lbl">ZRAM</div>
-                  <div class="val" style="color:var(--accent-amber);" id="ram-zram-pct">--</div>
-                  <div class="sub">压缩池</div>
-                </div>
-                <div class="bm-cell">
-                  <div class="lbl">调度保护</div>
-                  <div class="val" style="color:var(--accent-cyan);">LMKD</div>
-                  <div class="sub">低开销</div>
-                </div>
-              </div>
-
-              <div class="hud-endurance-box">
-                <span style="font-size:0.78em; color:var(--text-dim);">系统负载均衡</span>
-                <strong class="val" style="font-size:0.82em; color:var(--accent-cyan);" id="loadavg-text-ram">--</strong>
-              </div>
-            </div>
-          </div>
-
-          <!-- 3. CPU / SoC 处理器卡片 -->
-          <div class="cyber-card card-cpu">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-amber)" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
-                <span>CPU / SoC</span>
-              </div>
-              <span class="status-tag amber" id="soc-full-name" style="font-size:0.75em; padding:1px 5px;">正在检测...</span>
-            </div>
-            
-            <div class="card-body-compact">
-              <div style="display:flex; justify-content:space-between; align-items:baseline;">
-                <span style="font-size:0.85em; color:var(--text-muted);">CPU 总利用率</span>
-                <span class="num-hud small" id="cpu-val-sub">--%</span>
-              </div>
-              <div class="cyber-progress-track">
-                <div id="cpu-bar-fill" class="cyber-progress-fill amber" style="width: 0%;"></div>
-              </div>
-
-              <div class="cluster-hud-list" id="cpu-clusters-container">
-                <div class="cluster-row">
-                  <span class="c-name">核心状态</span>
-                  <span class="c-usage">检测中...</span>
-                  <span class="c-cores">--</span>
-                </div>
-              </div>
-
-              <div class="card-hud-footer">
-                <span>负载: <strong id="loadavg-text">--</strong></span>
-                <span>温度: <strong id="cpu-temp-badge">--°C</strong></span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 4. 供电与真实健康 -->
-          <div class="cyber-card card-battery">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-crimson)" stroke-width="2"><rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="10" x2="23" y2="14"/></svg>
-                <span>供电与电池</span>
-              </div>
-              <span class="status-tag" style="color:var(--accent-crimson); background:var(--accent-crimson-sub); font-size:0.75em;" id="bat-status-badge">电池供电</span>
-            </div>
-            
-            <div class="card-body-compact">
-              <div class="hero-metric-row">
-                <span class="num-hud" id="bat-level-val">--%</span>
-                <span class="num-hud-sub watt" id="power-main-val">-- W</span>
-              </div>
-              <div class="cyber-progress-track">
-                <div id="bat-bar-fill" class="cyber-progress-fill crimson" style="width: 0%;"></div>
-              </div>
-
-              <div class="bat-matrix-hud">
-                <div class="bm-cell">
-                  <div class="lbl">健康度</div>
-                  <div class="val green" id="bat-health-pct">--</div>
-                </div>
-                <div class="bm-cell">
-                  <div class="lbl">健康容量</div>
-                  <div class="val" id="bat-health-wh">-- Wh</div>
-                  <div class="sub" id="bat-health-mah">≈ -- mAh</div>
-                </div>
-                <div class="bm-cell">
-                  <div class="lbl">设计容量</div>
-                  <div class="val" id="bat-design-wh">-- Wh</div>
-                  <div class="sub" id="bat-design-mah">≈ -- mAh</div>
-                </div>
-                <div class="bm-cell">
-                  <div class="lbl">循环次数</div>
-                  <div class="val" id="bat-cycle-count">--</div>
-                </div>
-              </div>
-
-              <div class="hud-endurance-box" id="bat-endurance-box">
-                <span style="color:var(--text-dim);">供电状态:</span>
-                <strong class="val" id="bat-endurance-val">正在计算...</strong>
-              </div>
-
-              <div class="card-hud-footer">
-                <span>温度: <strong id="bat-temp-val">--°C</strong></span>
-                <span>电压·电流: <strong id="power-vi-val">--</strong></span>
-              </div>
-            </div>
-          </div>
-
-        </section>
-
-        <!-- 第二行：2 列实时动态波形监控 -->
-        <section class="grid-2-telemetry layout-row-2">
-          
-          <div class="cyber-card">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-                <span>CPU 负载实时波动 (<span id="cpu-chart-pct">--%</span>)</span>
-              </div>
-              <span style="font-size:0.8em; color:var(--text-dim);" id="cpu-arch-summary">核心负载</span>
-            </div>
-            <div class="canvas-hud-box">
-              <canvas id="cpu-chart"></canvas>
-            </div>
-          </div>
-
-          <div class="cyber-card">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent-emerald)" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
-                <span>网络吞吐 (<span id="net-if">wlan0</span>: <span id="net-ip-tag" style="color:var(--accent-emerald);">10.x.x.x</span>)</span>
-              </div>
-              <div style="display:flex; gap:8px; font-family:var(--font-mono); font-size:0.85em;">
-                <span style="font-weight:700; color:var(--accent-cyan);" id="net-down">↓ 0 B/s</span>
-                <span style="font-weight:700; color:var(--accent-emerald);" id="net-up">↑ 0 B/s</span>
-              </div>
-            </div>
-            <div class="canvas-hud-box">
-              <canvas id="net-chart"></canvas>
-            </div>
-          </div>
-
-        </section>
-
-        <!-- 第三行：核心服务总览 + 快捷中枢 (新增「设备连接」快捷直跳) -->
-        <section class="grid-2-telemetry layout-row-3">
-          
-          <div class="cyber-card">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"></rect><rect x="2" y="14" width="20" height="7" rx="2"></rect><line x1="6" y1="6.5" x2="6.01" y2="6.5"></line><line x1="6" y1="17.5" x2="6.01" y2="17.5"></line></svg>
-                <span>NAS 服务中心</span>
-              </div>
-              <button class="btn-hud" onclick="switchTab('tab-services')">服务管理 ➔</button>
-            </div>
-            <div id="overview-services-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:5px;">
-              <!-- 由 JS 动态填充 -->
-            </div>
-          </div>
-
-          <div class="cyber-card">
-            <div class="card-hud-head">
-              <div class="card-hud-title">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="3"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>
-                <span>系统规格与快捷操作</span>
-              </div>
-              <span style="font-size:0.8em; color:var(--text-dim);" id="last-update">--</span>
-            </div>
-            
-            <div style="display:grid; grid-template-columns: 1.1fr 1fr; gap:6px;">
-              <div class="dense-chip-grid" style="grid-template-columns: 1fr 1fr;">
-                <div class="dense-chip-item">
-                  <span style="color:var(--text-dim);">累计下行</span>
-                  <span class="chip-val" id="net-total-down" style="color:var(--accent-cyan);">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <span style="color:var(--text-dim);">累计上行</span>
-                  <span class="chip-val" id="net-total-up" style="color:var(--accent-emerald);">--</span>
-                </div>
-                <div class="dense-chip-item">
-                  <span style="color:var(--text-dim);">内核版本</span>
-                  <span class="chip-val" id="kernel-tag" style="font-size:0.78em;">Linux</span>
-                </div>
-                <div class="dense-chip-item">
-                  <span style="color:var(--text-dim);">SELinux</span>
-                  <span class="chip-val" id="selinux-tag" style="color:var(--accent-emerald);">Enforcing</span>
-                </div>
-              </div>
-
-              <!-- 快捷操作磁贴网格 (包含「设备连接」直达) -->
-              <div class="quick-hud-grid">
-                
-                <div class="quick-action-btn" onclick="switchTab('tab-network')">
-                  <div class="q-top-row">
-                    <div class="q-icon emerald">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="6" height="6" rx="1"></rect><rect x="16" y="2" width="6" height="6" rx="1"></rect><rect x="9" y="16" width="6" height="6" rx="1"></rect><path d="M5 8v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"></path><line x1="12" y1="13" x2="12" y2="16"></line></svg>
-                    </div>
-                    <span class="q-badge" style="color:var(--accent-emerald);">CONN</span>
-                  </div>
-                  <div>
-                    <div class="q-title">设备连接</div>
-                    <div class="q-desc">WebDAV/FTP</div>
-                  </div>
-                </div>
-
-                <div class="quick-action-btn" onclick="switchTab('tab-speedtest')">
-                  <div class="q-top-row">
-                    <div class="q-icon crimson">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-                    </div>
-                    <span class="q-badge" style="color:var(--accent-crimson);">PING</span>
-                  </div>
-                  <div>
-                    <div class="q-title">网络测速</div>
-                    <div class="q-desc">压测带宽延迟</div>
-                  </div>
-                </div>
-
-                <div class="quick-action-btn" onclick="switchTab('tab-tailscale')">
-                  <div class="q-top-row">
-                    <div class="q-icon green">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
-                    </div>
-                    <span class="q-badge" style="color:var(--accent-emerald);">TS</span>
-                  </div>
-                  <div>
-                    <div class="q-title">Tailscale</div>
-                    <div class="q-desc">远程穿透直达</div>
-                  </div>
-                </div>
-
-                <div class="quick-action-btn" onclick="fetchStatus(true)">
-                  <div class="q-top-row">
-                    <div class="q-icon cyan">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                    </div>
-                    <span class="q-badge">SYNC</span>
-                  </div>
-                  <div>
-                    <div class="q-title">数据刷新</div>
-                    <div class="q-desc">即时同步遥测</div>
-                  </div>
-                </div>
-
-                <div class="quick-action-btn" onclick="copyText(window.location.origin, '控制台地址')">
-                  <div class="q-top-row">
-                    <div class="q-icon amber">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                    </div>
-                    <span class="q-badge" style="color:var(--accent-amber);">URL</span>
-                  </div>
-                  <div>
-                    <div class="q-title">复制网址</div>
-                    <div class="q-desc">当前后台主页</div>
-                  </div>
-                </div>
-
-                <div class="quick-action-btn" onclick="switchTab('tab-alist')">
-                  <div class="q-top-row">
-                    <div class="q-icon purple">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                    </div>
-                    <span class="q-badge" style="color:var(--accent-purple);">ALIST</span>
-                  </div>
-                  <div>
-                    <div class="q-title">文件系统</div>
-                    <div class="q-desc">网盘与多存储</div>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-          </div>
-
-        </section>
-
-      </div>
-
-      <!-- ================= TAB 2: 存储矩阵 (Storage) ================= -->
-      <div id="tab-storage" class="tab-view">
-        <div class="cyber-card">
-          <div class="card-hud-head">
-            <div class="card-hud-title">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
-              <span>存储空间深度分析 (内部存储 /data/media/0)</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="status-tag green" id="storage-scan-status-tag">● 数据已就绪</span>
-              <button class="btn-hud" id="btn-trigger-rescan" onclick="triggerStorageRescan()">重新统计</button>
-            </div>
-          </div>
-
-          <div style="display:flex; flex-direction:column; gap:3px; margin: 4px 0;">
-            <div style="font-size:1.15em; font-weight:800; color:var(--text-pure);" id="storage-hero-title">存储空间详情</div>
-            <div style="font-size:0.88em; color:var(--text-muted);" id="storage-hero-desc">已使用 --，剩余 --，共 --</div>
-          </div>
-
-          <!-- 多段色彩比例胶囊柱条 -->
-          <div class="multi-seg-bar" style="height:12px; border-radius:6px; margin: 6px 0;" id="storage-multi-bar" title="存储空间深度分类">
-            <div class="seg seg-app" style="width: 0%;" title="应用和数据"></div>
-            <div class="seg seg-img" style="width: 0%;" title="图片相册"></div>
-            <div class="seg seg-aud" style="width: 0%;" title="音乐音频"></div>
-            <div class="seg seg-vid" style="width: 0%;" title="视频媒体"></div>
-            <div class="seg seg-apk" style="width: 0%;" title="安装包 (APK)"></div>
-            <div class="seg seg-doc" style="width: 0%;" title="文档书籍"></div>
-            <div class="seg seg-arch" style="width: 0%;" title="压缩归档"></div>
-            <div class="seg seg-oth" style="width: 0%;" title="系统数据 / 其他"></div>
-          </div>
-
-          <!-- 分类列表 (带精准容量与百分比) -->
-          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:6px;" id="storage-categories-list">
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#f59e0b;"></span><span>应用和数据</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-app">--</strong>
-                  <span class="chip-pct" id="cat-pct-app" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#f97316;"></span><span>图片相册</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-image">--</strong>
-                  <span class="chip-pct" id="cat-pct-image" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#ef4444;"></span><span>音乐音频</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-audio">--</strong>
-                  <span class="chip-pct" id="cat-pct-audio" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#a855f7;"></span><span>视频媒体</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-video">--</strong>
-                  <span class="chip-pct" id="cat-pct-video" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#3b82f6;"></span><span>安装包 (APK)</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-apk">--</strong>
-                  <span class="chip-pct" id="cat-pct-apk" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#10b981;"></span><span>文档书籍</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-doc">--</strong>
-                  <span class="chip-pct" id="cat-pct-doc" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#06b6d4;"></span><span>压缩归档</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-archive">--</strong>
-                  <span class="chip-pct" id="cat-pct-archive" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt"><span class="dot" style="width:8px; height:8px; border-radius:50%; background:#64748b;"></span><span>系统数据 / 其他</span></div>
-                <div style="display:flex; align-items:baseline; gap:5px;">
-                  <strong class="chip-val" id="cat-size-other">--</strong>
-                  <span class="chip-pct" id="cat-pct-other" style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">(--%)</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 2px; font-size:0.85em; color:var(--text-dim);">
-            <span id="storage-last-scan-time">上次扫描: 尚未完成</span>
-            <span>共享根路径: /data/media/0</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= TAB 3: 设备连接地址 (Network Endpoints) ================= -->
-      <div id="tab-network" class="tab-view">
-        <div class="cyber-card">
-          <div class="card-hud-head">
-            <div class="card-hud-title">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-              <span>设备连接地址中心 (Device Connection Endpoints)</span>
-            </div>
-            <span style="font-size:0.85em; color:var(--text-dim);">局域网 IP: <strong id="net-ip-head" style="color:var(--accent-emerald);">10.x.x.x</strong></span>
-          </div>
-
-          <div class="endpoint-grid">
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt">📺 WebDAV 挂载服务 <span class="status-tag green" style="font-size:0.7em;">推荐</span></div>
-                <span style="font-family:var(--font-mono); font-size:0.8em; color:var(--text-dim);">:5244/dav</span>
-              </div>
-              <div class="ep-code-box">
-                <code id="webdav-url-copy-val">http://10.x.x.x:5244/dav</code>
-                <button class="btn-copy-action" onclick="copyText(document.getElementById('webdav-url-copy-val').innerText, 'WebDAV 挂载地址')">复制</button>
-              </div>
-            </div>
-
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt">⚡ 原生安全 FTP 服务 <span class="status-tag cyan" style="font-size:0.7em;">免密</span></div>
-                <span style="font-family:var(--font-mono); font-size:0.8em; color:var(--text-dim);">:2121</span>
-              </div>
-              <div class="ep-code-box">
-                <code id="ftp-url-copy-val">ftp://10.x.x.x:2121</code>
-                <button class="btn-copy-action" onclick="copyText(document.getElementById('ftp-url-copy-val').innerText, 'FTP 传输地址')">复制</button>
-              </div>
-            </div>
-
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt">📁 Samba / SMB 共享 <span class="status-tag amber" style="font-size:0.7em;">网络邻居</span></div>
-                <span style="font-family:var(--font-mono); font-size:0.8em; color:var(--text-dim);">:445</span>
-              </div>
-              <div class="ep-code-box">
-                <code id="smb-url-copy-val">\\10.x.x.x\PocketNAS</code>
-                <button class="btn-copy-action" onclick="copyText(document.getElementById('smb-url-copy-val').innerText, 'SMB 共享地址')">复制</button>
-              </div>
-            </div>
-
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt">📂 AList / OpenList <span class="status-tag" style="font-size:0.7em;">多网盘</span></div>
-                <span style="font-family:var(--font-mono); font-size:0.8em; color:var(--text-dim);">:5244</span>
-              </div>
-              <div class="ep-code-box">
-                <code id="alist-url-copy-val">http://10.x.x.x:5244</code>
-                <div style="display:flex; gap:3px;">
-                  <button class="btn-copy-action" onclick="copyText(document.getElementById('alist-url-copy-val').innerText, 'AList 地址')">复制</button>
-                  <a class="btn-open-action" id="btn-open-alist-net" href="http://10.x.x.x:5244" target="_blank">打开</a>
-                </div>
-              </div>
-            </div>
-
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt">⚡ 文件闪传 · FastSend <span class="status-tag" style="font-size:0.7em; color:var(--accent-crimson);">极速</span></div>
-                <span style="font-family:var(--font-mono); font-size:0.8em; color:var(--text-dim);">:2333</span>
-              </div>
-              <div class="ep-code-box">
-                <code id="fsend-url-copy-val">http://10.x.x.x:2333</code>
-                <div style="display:flex; gap:3px;">
-                  <button class="btn-copy-action" onclick="copyText(document.getElementById('fsend-url-copy-val').innerText, '文件闪传地址')">复制</button>
-                  <a class="btn-open-action" id="btn-open-fsend-net" href="http://10.x.x.x:2333" target="_blank">打开</a>
-                </div>
-              </div>
-            </div>
-
-            <div class="ep-card">
-              <div class="ep-head">
-                <div class="ep-title-txt">🌐 PocketNAS 控制台 <span class="status-tag cyan" style="font-size:0.7em;">主控</span></div>
-                <span style="font-family:var(--font-mono); font-size:0.8em; color:var(--text-dim);">:8080</span>
-              </div>
-              <div class="ep-code-box">
-                <code id="webui-url-copy-val">http://10.x.x.x:8080</code>
-                <div style="display:flex; gap:3px;">
-                  <button class="btn-copy-action" onclick="copyText(document.getElementById('webui-url-copy-val').innerText, '控制台地址')">复制</button>
-                  <a class="btn-open-action" href="http://10.x.x.x:8080" target="_blank">打开</a>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="ep-card" style="border: 1px dashed var(--accent-cyan-border); margin-top:8px; cursor:pointer;" onclick="openHelpModal()">
-            <div style="display:flex; align-items:center; justify-content:space-between;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:1.3em;">📖</span>
                 <div>
-                  <strong style="color:var(--text-pure); font-size:0.95em;">不知道如何在电脑或电视上挂载？</strong>
-                  <p style="font-size:0.8em; color:var(--text-muted);">点击查看 macOS 访达 / Windows 映射磁盘 / Kodi / Infuse 4K 秒播图文教程</p>
+                  <div class="card-title">存储空间</div>
+                  <div style="font-size:0.75rem; color:var(--text-secondary);">/data/media/0</div>
                 </div>
               </div>
-              <button class="btn-hud" style="color:var(--accent-cyan); border-color:var(--accent-cyan-border);">查看教程 ➔</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= TAB 4: NAS 服务中心 ================= -->
-      <div id="tab-services" class="tab-view">
-        <div class="cyber-card">
-          <div class="card-hud-head">
-            <div class="card-hud-title">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"></rect><rect x="2" y="14" width="20" height="7" rx="2"></rect><line x1="6" y1="6.5" x2="6.01" y2="6.5"></line><line x1="6" y1="17.5" x2="6.01" y2="17.5"></line></svg>
-              <span>NAS 服务管理中心 (Service Hub)</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="status-tag cyan" id="services-stat-summary">运行中: -- / --</span>
-              <button class="btn-hud" onclick="openAddServiceModal()">+ 添加服务</button>
-            </div>
-          </div>
-
-          <div class="services-grid-hub" id="service-center-container">
-            <!-- 由 JS 动态渲染服务卡片 -->
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= TAB 5: 文件系统 AList ================= -->
-      <div id="tab-alist" class="tab-view">
-        <div class="embedded-container">
-          <div class="embedded-topbar">
-            <div style="display:flex; align-items:center; gap:6px;">
-              <strong style="color:var(--text-pure); font-size:0.95em;">📁 文件管理 (AList / OpenList)</strong>
-              <span class="status-tag green" style="font-size:0.7em;">:5244</span>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button class="btn-hud" onclick="reloadAListFrame()">🔄 刷新</button>
-              <a class="btn-hud" id="btn-open-alist" href="http://127.0.0.1:5244" target="_blank">↗ 外部新窗口打开</a>
-            </div>
-          </div>
-          <div id="alist-view-wrapper" style="flex:1; display:flex; flex-direction:column;">
-            <iframe class="embedded-iframe" id="alist-frame" src="about:blank"></iframe>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= TAB 6: 文件上传 (文件闪传) ================= -->
-      <div id="tab-fsend" class="tab-view">
-        <div class="embedded-container">
-          <div class="embedded-topbar">
-            <div style="display:flex; align-items:center; gap:6px;">
-              <strong style="color:var(--text-pure); font-size:0.95em;">⚡ 文件上传 · FastSend 极速互传</strong>
-              <span class="status-tag" style="font-size:0.7em; color:var(--accent-crimson); background:var(--accent-crimson-sub);">:2333</span>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button class="btn-hud" onclick="reloadFSendFrame()">🔄 刷新</button>
-              <a class="btn-hud" id="btn-open-fsend" href="http://127.0.0.1:2333" target="_blank">↗ 外部新窗口打开</a>
-            </div>
-          </div>
-          <div id="fsend-view-wrapper" style="flex:1; display:flex; flex-direction:column;">
-            <iframe class="embedded-iframe" id="fsend-frame" src="about:blank"></iframe>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= TAB 7: 传输速度测试 (Speedtest) ================= -->
-      <div id="tab-speedtest" class="tab-view">
-        <div class="speed-panel-hud">
-          <div class="card-hud-head">
-            <div class="card-hud-title">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-crimson)" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>
-              <span>传输速度测试 (双向吞吐与延迟压测)</span>
-            </div>
-            <span style="font-size:0.8em; color:var(--text-dim);">当前设备 ↔ NAS 核心</span>
-          </div>
-
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; text-align:center;">
-            <div class="ep-card">
-              <span style="font-size:0.8em; color:var(--text-dim);">Ping 延迟</span>
-              <div style="font-size:1.6em; font-weight:800; color:var(--text-pure); font-family:var(--font-mono);"><span id="st-ping-val">0</span> <small style="font-size:0.5em; color:var(--text-muted);">ms</small></div>
-            </div>
-            <div class="ep-card">
-              <span style="font-size:0.8em; color:var(--text-dim);">Jitter 抖动</span>
-              <div style="font-size:1.6em; font-weight:800; color:var(--text-pure); font-family:var(--font-mono);"><span id="st-jitter-val">0</span> <small style="font-size:0.5em; color:var(--text-muted);">ms</small></div>
-            </div>
-          </div>
-
-          <div class="speed-dials-box">
-            <div class="dial-card">
-              <span style="font-size:0.9em; font-weight:700; color:var(--text-pure); margin-bottom:4px;">客户端 ➔ NAS (上传)</span>
-              <div class="dial-svg-box">
-                <svg class="dial-svg" viewBox="0 0 180 105">
-                  <path class="gauge-bg" d="M 15 95 A 75 75 0 0 1 165 95"></path>
-                  <path class="gauge-val" id="gauge-up-arc" d="M 15 95 A 75 75 0 0 1 165 95"></path>
-                </svg>
-                <div class="dial-center-val">
-                  <span class="dial-num-text" id="st-up-val">0.00</span>
-                  <span style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">MB/s</span>
-                </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="badge-pill primary" id="storage-pct-badge">--%</span>
+                <button class="btn-xs" onclick="triggerStorageRescan()">重新统计</button>
               </div>
             </div>
 
-            <div class="dial-card">
-              <span style="font-size:0.9em; font-weight:700; color:var(--text-pure); margin-bottom:4px;">NAS ➔ 客户端 (下载)</span>
-              <div class="dial-svg-box">
-                <svg class="dial-svg" viewBox="0 0 180 105">
-                  <path class="gauge-bg" d="M 15 95 A 75 75 0 0 1 165 95"></path>
-                  <path class="gauge-val" id="gauge-down-arc" d="M 15 95 A 75 75 0 0 1 165 95"></path>
-                </svg>
-                <div class="dial-center-val">
-                  <span class="dial-num-text" id="st-down-val">0.00</span>
-                  <span style="font-size:0.75em; color:var(--text-dim); font-family:var(--font-mono);">MB/s</span>
-                </div>
+            <div class="metric-big-row">
+              <span class="metric-big-val" id="storage-used">--</span>
+              <span class="metric-big-sub">可用 <strong id="storage-free">--</strong> / 共 <span id="storage-total">--</span></span>
+            </div>
+
+            <div class="progress-track" id="overview-storage-bar" title="存储空间分类占比">
+              <div class="seg seg-vid" style="width: 0%;" title="视频媒体"></div>
+              <div class="seg seg-img" style="width: 0%;" title="图片相册"></div>
+              <div class="seg seg-app" style="width: 0%;" title="应用和数据"></div>
+              <div class="seg seg-doc" style="width: 0%;" title="文档书籍"></div>
+              <div class="seg seg-aud" style="width: 0%;" title="音乐音频"></div>
+              <div class="seg seg-arch" style="width: 0%;" title="压缩归档"></div>
+              <div class="seg seg-apk" style="width: 0%;" title="安装包"></div>
+              <div class="seg seg-oth" style="width: 0%;" title="系统/其他"></div>
+            </div>
+
+            <div class="mini-stat-grid">
+              <div class="mini-stat-box">
+                <span class="mini-stat-label"><span class="dot-sm" style="background:#8b5cf6;"></span>视频</span>
+                <span class="mini-stat-val" id="ov-cat-vid">--</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label"><span class="dot-sm" style="background:#ec4899;"></span>图片</span>
+                <span class="mini-stat-val" id="ov-cat-img">--</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label"><span class="dot-sm" style="background:#f59e0b;"></span>应用</span>
+                <span class="mini-stat-val" id="ov-cat-app">--</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label"><span class="dot-sm" style="background:#64748b;"></span>其他</span>
+                <span class="mini-stat-val" id="ov-cat-oth">--</span>
               </div>
             </div>
           </div>
 
-          <div style="display:flex; flex-direction:column; align-items:center; gap:6px; margin-top:4px;">
-            <button class="btn-speed-run" id="btn-start-speedtest" onclick="toggleSpeedtest()">开始测速</button>
-            <div style="font-size:0.8em; color:var(--text-muted);" id="st-status-msg">准备就绪 · 双向满载压测每次持续约 6 秒</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= TAB 8: Tailscale 远程穿透与自定义链接 ================= -->
-      <div id="tab-tailscale" class="tab-view">
-        
-        <div class="cyber-card">
-          <div class="card-hud-head">
-            <div class="card-hud-title">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-emerald)" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
-              <span>Tailscale 虚拟专用网与异地远程挂载中心</span>
+          <!-- 2. 供电与电池 (显示实际容量 + 预计剩余: ≈ X小时 Y分) -->
+          <div class="m3-card">
+            <div class="card-header">
+              <div class="card-title-group">
+                <div class="card-icon emerald">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="6" width="18" height="12" rx="2"></rect><line x1="23" y1="10" x2="23" y2="14"></line></svg>
+                </div>
+                <div>
+                  <div class="card-title">供电与电池</div>
+                  <div style="font-size:0.76rem; color:var(--accent-emerald); font-weight:600;" id="bat-endurance-val">预计剩余: ≈ --小时 --分</div>
+                </div>
+              </div>
+              <span class="badge-pill emerald" id="bat-status-badge">检测中</span>
             </div>
-            <span class="status-tag green" style="font-size:0.75em;">WireGuard P2P 直连</span>
-          </div>
 
-          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--bg-well-deep); padding:8px 10px; border-radius:var(--radius-sm); border:1px solid var(--border-line); margin:4px 0;">
-            <label style="font-weight:700; color:var(--text-pure); font-size:0.9em; white-space:nowrap;">手机 Tailscale 固定 IP / MagicDNS:</label>
-            <input type="text" id="input-tailscale-ip" placeholder="如: 100.100.88.99 或 pocketnas.ts.net" style="flex:1; min-width:200px; background:var(--bg-well); border:1px solid var(--border-line); color:var(--text-pure); padding:5px 8px; border-radius:4px; font-family:var(--font-mono); font-size:0.9em;">
-            <button class="btn-copy-action" style="padding:5px 12px;" onclick="saveTailscaleIP()">💾 保存配置</button>
-          </div>
-
-          <div class="endpoint-grid" id="tailscale-endpoints-grid"></div>
-        </div>
-
-        <div class="cyber-card">
-          <div class="card-hud-head">
-            <div class="card-hud-title">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-              <span>自定义穿透与常用网页直达小模块</span>
+            <div class="metric-big-row">
+              <span class="metric-big-val" id="bat-level-val">--%</span>
+              <span class="metric-big-sub" id="power-main-val">-- W</span>
             </div>
-            <button class="btn-hud" onclick="openAddCustomLinkModal()">+ 添加自定义链接</button>
+
+            <div class="progress-track">
+              <div id="bat-bar-fill" class="progress-fill emerald" style="width: 0%;"></div>
+            </div>
+
+            <div class="mini-stat-grid">
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">实际容量</span>
+                <span class="mini-stat-val" id="bat-health-wh">-- Wh</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">设计容量</span>
+                <span class="mini-stat-val" id="bat-design-wh">-- Wh</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">电池健康</span>
+                <span class="mini-stat-val" style="color:var(--accent-emerald);" id="bat-health-pct">--</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">温度 / 循环</span>
+                <span class="mini-stat-val"><span id="bat-temp-val">--°C</span> · <span id="bat-cycle-count">--</span></span>
+              </div>
+            </div>
           </div>
 
-          <div class="services-grid-hub" id="custom-links-container"></div>
+          <!-- 3. 系统与网络 -->
+          <div class="m3-card">
+            <div class="card-header">
+              <div class="card-title-group">
+                <div class="card-icon star">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                </div>
+                <div>
+                  <div class="card-title">系统与网络速率</div>
+                  <div style="font-size:0.75rem; color:var(--text-secondary);" id="soc-full-name">处理器状态</div>
+                </div>
+              </div>
+              <span class="badge-pill star" id="cpu-temp-badge">--°C</span>
+            </div>
+
+            <div class="metric-big-row">
+              <span class="metric-big-val" id="net-down">↓ 0 B/s</span>
+              <span class="metric-big-sub" id="net-up" style="color:var(--accent-emerald);">↑ 0 B/s</span>
+            </div>
+
+            <div class="progress-track">
+              <div id="cpu-bar-fill" class="progress-fill star" style="width: 0%;"></div>
+            </div>
+
+            <div class="mini-stat-grid">
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">CPU 占用</span>
+                <span class="mini-stat-val" id="cpu-val-sub">--%</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">内存占用</span>
+                <span class="mini-stat-val"><span id="ram-used">--</span> / <span id="ram-total">--</span></span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">累计下载</span>
+                <span class="mini-stat-val" id="net-total-down">--</span>
+              </div>
+              <div class="mini-stat-box">
+                <span class="mini-stat-label">累计上传</span>
+                <span class="mini-stat-val" id="net-total-up">--</span>
+              </div>
+            </div>
+          </div>
+
         </div>
 
-      </div>
+        <!-- 存储空间分类柱状图 (直观展示各分类占用百分比与容量) -->
+        <div class="m3-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon blue">📊</div>
+              <div>
+                <div class="card-title">存储空间分类柱状图</div>
+                <div style="font-size:0.78rem; color:var(--text-secondary);" id="storage-hero-desc">按文件类型统计已用空间占比与实际大小</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="badge-pill emerald" id="storage-scan-status-tag">● 已就绪</span>
+              <button class="btn-xs" id="btn-trigger-rescan" onclick="triggerStorageRescan()">刷新统计</button>
+            </div>
+          </div>
+
+          <div class="storage-bar-chart" id="storage-bar-chart">
+            <!-- JS 动态渲染 8 列分类柱状图 -->
+          </div>
+        </div>
+
+        <!-- 常用服务与连接地址 (SMB 默认隐藏，可在设置中开启) -->
+        <div class="m3-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon star">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"></rect><rect x="2" y="14" width="20" height="7" rx="2"></rect></svg>
+              </div>
+              <div>
+                <div class="card-title">常用服务与连接地址</div>
+                <div style="font-size:0.78rem; color:var(--text-secondary);">点击即可复制对应服务地址，远程访问可前往「互联」查看</div>
+              </div>
+            </div>
+            <button class="btn-xs" onclick="switchTab('tab-remote')">远程互联 ➔</button>
+          </div>
+
+          <div class="services-grid" id="overview-services-grid">
+            <!-- JS 动态渲染 (默认过滤隐藏 SMB) -->
+          </div>
+        </div>
+
+        <!-- 折叠式硬件与网络详情抽屉 -->
+        <div>
+          <div class="drawer-toggle-bar" onclick="toggleHardwareDrawer()">
+            <span>🔧 查看处理器核心详情与实时网络图表</span>
+            <span id="drawer-arrow-txt">展开 ▼</span>
+          </div>
+          <div class="drawer-body" id="hardware-drawer-body">
+            <div class="m3-card">
+              <div class="card-header">
+                <span class="card-title">处理器核心状态 (<span id="cpu-chart-pct">--%</span>)</span>
+                <span style="font-size:0.78rem; color:var(--text-secondary);" id="loadavg-text">负载: --</span>
+              </div>
+              <div id="cpu-clusters-container" style="display:flex; flex-direction:column; gap:6px; font-size:0.82rem;"></div>
+              <div class="canvas-box">
+                <canvas id="cpu-chart"></canvas>
+              </div>
+            </div>
+
+            <div class="m3-card">
+              <div class="card-header">
+                <span class="card-title">网络实时速率图表 (<span id="net-if">wlan0</span>)</span>
+                <span style="font-size:0.78rem; color:var(--text-secondary);">ZRAM: <strong id="zram-used">--</strong> | 缓存: <strong id="cache-used">--</strong></span>
+              </div>
+              <div class="mini-stat-grid">
+                <div class="mini-stat-box">
+                  <span class="mini-stat-label">空闲内存</span>
+                  <span class="mini-stat-val" id="ram-free">--</span>
+                </div>
+                <div class="mini-stat-box">
+                  <span class="mini-stat-label">电压 / 电流</span>
+                  <span class="mini-stat-val" id="power-vi-val">--</span>
+                </div>
+              </div>
+              <div class="canvas-box">
+                <canvas id="net-chart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================= TAB 2: AList 文件管理 (AList) ================= -->
+      <section id="tab-alist" class="tab-view">
+        <div class="m3-card">
+          <div class="card-header" style="flex-wrap:wrap; gap:12px;">
+            <div class="card-title-group">
+              <div class="card-icon blue">📂</div>
+              <div>
+                <div class="card-title">AList 文件管理与 WebDAV</div>
+                <div style="font-size:0.8rem; color:var(--text-secondary);">通过浏览器管理手机存储与挂载网盘，或复制 WebDAV 地址到播放器使用</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a class="btn-primary-grad" id="btn-open-alist" href="#" target="_blank">↗ 新窗口打开 AList</a>
+              <button class="btn-soft" onclick="copyQuickAList()">复制 AList 网页地址</button>
+              <button class="btn-soft" onclick="copyQuickWebDAV()">复制 WebDAV 地址</button>
+              <button class="btn-soft" onclick="toggleInlineFrame('alist')">页内预览切换</button>
+            </div>
+          </div>
+
+          <div class="srv-url-bar">
+            <span>当前 AList 地址：<code id="alist-current-url-code">http://127.0.0.1:5244</code></span>
+            <span style="font-size:0.78rem; color:var(--text-secondary);">WebDAV 路径：<code>/dav</code></span>
+          </div>
+
+          <div id="alist-view-wrapper" class="iframe-container">
+            <!-- 默认自动加载或点击展开 AList -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 3: 文件闪传 (FastSend — https://www.xiaolifaa.com/) ================= -->
+      <section id="tab-fsend" class="tab-view">
+        <div class="m3-card">
+          <div class="card-header" style="flex-wrap:wrap; gap:12px;">
+            <div class="card-title-group">
+              <div class="card-icon amber">⚡</div>
+              <div>
+                <div class="card-title">文件闪传 (网页直连互传)</div>
+                <div style="font-size:0.8rem; color:var(--text-secondary);">通过浏览器分类浏览手机照片、视频、文档，支持手机与电脑双向传输文件与发送文本</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a class="btn-primary-grad" id="btn-open-fsend" href="#" target="_blank">↗ 新窗口打开文件闪传</a>
+              <button class="btn-soft" onclick="copyQuickFSend()">复制闪传地址</button>
+              <button class="btn-soft" onclick="toggleInlineFrame('fsend')">页内预览切换</button>
+              <a class="btn-soft" href="https://www.xiaolifaa.com/" target="_blank">文件闪传官网 ↗</a>
+            </div>
+          </div>
+
+          <div class="srv-url-bar">
+            <span>文件闪传网页地址：<code id="fsend-current-url-code">http://127.0.0.1:2333</code></span>
+            <button class="btn-xs primary" onclick="copyQuickFSend()">复制链接</button>
+          </div>
+
+          <div id="fsend-view-wrapper" class="iframe-container">
+            <!-- 默认自动加载或点击展开文件闪传 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 4: 远程互联 (星空组网 StarVPN + Tailscale + 测速) ================= -->
+      <section id="tab-remote" class="tab-view">
+
+        <div class="m3-card">
+          <div class="card-header" style="flex-wrap:wrap; gap:12px;">
+            <div>
+              <div class="card-title" style="font-size:1.05rem;">🌐 异地组网与远程连接</div>
+              <div style="font-size:0.8rem; color:var(--text-secondary);">在外网环境下直接通过虚拟局域网 IP 访问家中的 PocketNAS 服务</div>
+            </div>
+
+            <div class="provider-switcher">
+              <button class="provider-btn active" id="btn-prov-starvpn" onclick="switchRemoteProvider('starvpn')">
+                <span>✨ 星空组网 (StarVPN)</span>
+              </button>
+              <button class="provider-btn" id="btn-prov-tailscale" onclick="switchRemoteProvider('tailscale')">
+                <span>🛡️ Tailscale</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 通道 A：星空组网 (StarVPN) -->
+          <div id="panel-starvpn" style="display:flex; flex-direction:column; gap:16px;">
+            <div class="remote-config-bar">
+              <div style="display:flex; flex-direction:column; gap:3px; min-width:220px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-weight:700;">星空组网虚拟 IP</span>
+                  <span class="badge-pill emerald" id="starvpn-detect-badge">检测中</span>
+                </div>
+                <span style="font-size:0.76rem; color:var(--text-secondary);">自动识别 192.168.188.x 虚拟网卡，也可手动输入固定 IP</span>
+              </div>
+
+              <input type="text" id="input-starvpn-ip" class="input-modern" placeholder="例如: 192.168.188.8 (留空则自动识别)">
+
+              <button class="btn-primary-grad" onclick="saveStarVPNConfig()">保存设置</button>
+              <a class="btn-soft" href="https://www.starvpn.cn/" target="_blank">星空组网官网 ↗</a>
+              <a class="btn-soft" href="https://www.starvpn.cn/user/login.html" target="_blank">管理后台 ↗</a>
+              <a class="btn-soft" href="https://doc.starvpn.cn/" target="_blank">使用文档 ↗</a>
+            </div>
+
+            <div>
+              <div style="font-weight:700; margin-bottom:10px; font-size:0.9rem;">星空组网远程访问地址</div>
+              <div class="services-grid" id="starvpn-endpoints-grid">
+                <!-- JS 动态生成 -->
+              </div>
+            </div>
+
+            <div class="steps-grid">
+              <div class="step-box">
+                <span class="step-num">1</span>
+                <div class="step-title">注册并创建成员</div>
+                <div class="step-desc">在 <a href="https://www.starvpn.cn/user/register.html" target="_blank" style="color:var(--accent-star); text-decoration:underline;">星空组网官网</a> 注册账号，在后台「成员列表」创建两个成员账号（分别用于 NAS 手机和访问端设备）。</div>
+              </div>
+              <div class="step-box">
+                <span class="step-num">2</span>
+                <div class="step-title">手机端登录客户端</div>
+                <div class="step-desc">在 NAS 手机上安装并登录 <a href="https://www.starvpn.cn/" target="_blank" style="color:var(--accent-star); text-decoration:underline;">星空组网 Android 客户端</a>，控制台会自动获取分配的 <code>192.168.188.x</code> 地址。</div>
+              </div>
+              <div class="step-box">
+                <span class="step-num">3</span>
+                <div class="step-title">外网直接连接</div>
+                <div class="step-desc">在电脑或随身手机上登录另一个成员账号，复制上方对应的远程链接即可直接连接。</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 通道 B：Tailscale -->
+          <div id="panel-tailscale" style="display:none; flex-direction:column; gap:16px;">
+            <div class="remote-config-bar">
+              <div style="display:flex; flex-direction:column; gap:3px; min-width:220px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-weight:700;">Tailscale 节点 IP</span>
+                  <span class="badge-pill primary" id="tailscale-detect-badge">待检测</span>
+                </div>
+                <span style="font-size:0.76rem; color:var(--text-secondary);">自动识别 100.x.y.z 地址或手动填写</span>
+              </div>
+
+              <input type="text" id="input-tailscale-ip" class="input-modern" placeholder="例如: 100.101.102.103">
+
+              <button class="btn-primary-grad" onclick="saveTailscaleIP()">保存设置</button>
+              <a class="btn-soft" href="https://login.tailscale.com/admin/machines" target="_blank">Tailscale 后台 ↗</a>
+            </div>
+
+            <div>
+              <div style="font-weight:700; margin-bottom:10px; font-size:0.9rem;">Tailscale 远程访问地址</div>
+              <div class="services-grid" id="tailscale-endpoints-grid">
+                <!-- JS 动态生成 -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 网络测速工具 -->
+        <div class="m3-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon emerald">🚀</div>
+              <div>
+                <div class="card-title">网络连接测速</div>
+                <div style="font-size:0.78rem; color:var(--text-secondary);">测试当前设备到 PocketNAS 的网络延迟与传输速率</div>
+              </div>
+            </div>
+            <button class="btn-primary-grad" id="btn-speedtest-run" onclick="handleSpeedtestToggle()">开始测速</button>
+          </div>
+
+          <div class="speedtest-row">
+            <div class="speed-metric-box">
+              <div class="speed-metric-label">延迟 (Ping)</div>
+              <div class="speed-metric-val" id="st-ping-val">-- ms</div>
+            </div>
+            <div class="speed-metric-box">
+              <div class="speed-metric-label">抖动 (Jitter)</div>
+              <div class="speed-metric-val" id="st-jitter-val">-- ms</div>
+            </div>
+            <div class="speed-metric-box">
+              <div class="speed-metric-label">下载速度</div>
+              <div class="speed-metric-val" style="color:var(--accent-primary);" id="st-dl-val">-- Mbps</div>
+            </div>
+            <div class="speed-metric-box">
+              <div class="speed-metric-label">上传速度</div>
+              <div class="speed-metric-val" style="color:var(--accent-emerald);" id="st-ul-val">-- Mbps</div>
+            </div>
+          </div>
+          <div style="font-size:0.8rem; color:var(--text-secondary); text-align:center;" id="st-status-text">点击「开始测速」测试当前连接速率</div>
+        </div>
+
+        <!-- 自定义常用链接 -->
+        <div class="m3-card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🔖 常用链接书签</div>
+              <div style="font-size:0.78rem; color:var(--text-secondary);">支持 <code>{remote_ip}</code>、<code>{star_ip}</code>、<code>{ts_ip}</code> 或 <code>{ip}</code> 变量</div>
+            </div>
+            <button class="btn-soft" onclick="openAddCustomLinkModal()">+ 添加链接</button>
+          </div>
+          <div class="services-grid" id="custom-links-container">
+            <!-- JS 动态生成 -->
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================= TAB 5: 设置 (Settings — 包含 SMB 显示开关) ================= -->
+      <section id="tab-settings" class="tab-view">
+
+        <!-- 1. 功能与显示偏好 (包含 SMB 开关) -->
+        <div class="m3-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon star">⚙️</div>
+              <div>
+                <div class="card-title">显示与功能偏好</div>
+                <div style="font-size:0.78rem; color:var(--text-secondary);">管理界面主题、服务展示开关及页面内嵌方式</div>
+              </div>
+            </div>
+            <button class="btn-primary-grad" onclick="saveAllSettingsToBackend()">保存设置</button>
+          </div>
+
+          <div class="mini-stat-grid" style="grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));">
+            <div class="mini-stat-box" style="padding:14px;">
+              <div>
+                <div style="font-weight:700;">显示 SMB (Samba) 共享服务</div>
+                <div style="font-size:0.75rem; color:var(--text-secondary);">默认隐藏，开启后在概览与远程互联中展示 SMB 地址</div>
+              </div>
+              <input type="checkbox" id="chk-show-smb" onchange="handleSmbTogglePreview()" style="width:18px; height:18px; accent-color:var(--accent-star);">
+            </div>
+
+            <div class="mini-stat-box" style="padding:14px;">
+              <div>
+                <div style="font-weight:700;">深浅外观主题</div>
+                <div style="font-size:0.75rem; color:var(--text-secondary);">切换深色或浅色界面风格</div>
+              </div>
+              <button class="btn-soft" onclick="toggleThemeNext()">切换主题</button>
+            </div>
+
+            <div class="mini-stat-box" style="padding:14px;">
+              <div>
+                <div style="font-weight:700;">AList 页内直接内嵌</div>
+                <div style="font-size:0.75rem; color:var(--text-secondary);">进入 AList 标签页时自动加载内嵌网页</div>
+              </div>
+              <input type="checkbox" id="chk-embed-alist" style="width:18px; height:18px; accent-color:var(--accent-star);">
+            </div>
+
+            <div class="mini-stat-box" style="padding:14px;">
+              <div>
+                <div style="font-weight:700;">文件闪传页内直接内嵌</div>
+                <div style="font-size:0.75rem; color:var(--text-secondary);">进入文件闪传标签页时自动加载内嵌网页</div>
+              </div>
+              <input type="checkbox" id="chk-embed-fsend" style="width:18px; height:18px; accent-color:var(--accent-star);">
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 存储空间分类明细列表 -->
+        <div class="m3-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon blue">💾</div>
+              <div>
+                <div class="card-title">存储空间分类明细</div>
+                <div style="font-size:0.78rem; color:var(--text-secondary);">各文件类型占用容量、文件数量与百分比统计</div>
+              </div>
+            </div>
+            <button class="btn-soft" onclick="triggerStorageRescan()">重新扫描</button>
+          </div>
+
+          <div class="services-grid" id="storage-categories-detail-grid">
+            <!-- JS 动态渲染 8 类存储明细卡片 -->
+          </div>
+        </div>
+
+        <!-- 3. 后台服务监控与自定义服务 -->
+        <div class="m3-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon emerald">🖥️</div>
+              <div>
+                <div class="card-title">后台服务运行状态</div>
+                <div style="font-size:0.78rem; color:var(--text-secondary);">查看各服务端口监听、进程 PID 与内存占用</div>
+              </div>
+            </div>
+            <button class="btn-soft" onclick="openAddServiceModal()">+ 添加自定义服务</button>
+          </div>
+
+          <div class="services-grid" id="services-hub-grid">
+            <!-- JS 动态渲染 -->
+          </div>
+        </div>
+
+      </section>
 
     </main>
 
   </div>
 
-  <!-- 设置弹窗 -->
-  <div class="hud-dialog-mask" id="modal-settings" onclick="closeModalOnMask(event, 'modal-settings')">
-    <div class="hud-dialog-card">
-      <div class="dialog-header">
-        <div class="dialog-title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-          <span>PocketNAS 偏好与界面设置 (方案一)</span>
-        </div>
-        <button class="btn-hud-icon" onclick="closeSettingsModal()">✕</button>
+  <!-- ================= 弹窗 1: 添加/编辑链接 ================= -->
+  <div class="modal-mask" id="modal-custom-link" onclick="closeModalOnMask(event, 'modal-custom-link')">
+    <div class="modal-card">
+      <div class="card-header">
+        <span class="card-title" id="cl-modal-title">添加常用链接</span>
+        <button class="btn-xs" onclick="closeCustomLinkModal()">关闭</button>
       </div>
-
-      <div class="dialog-body">
-        <div class="cyber-card" style="padding:8px 10px;">
-          <div style="font-weight:700; color:var(--text-pure); font-size:0.92em;">🔤 界面字体大小</div>
-          <p style="font-size:0.78em; color:var(--text-muted); margin-bottom:4px;">调整界面文字与数值尺寸 (一次修改，全端设备同步)</p>
-          <div class="choice-chip-group" id="group-font-scale">
-            <button class="choice-chip" data-scale="compact" onclick="selectFontScale('compact')">紧凑</button>
-            <button class="choice-chip active" data-scale="standard" onclick="selectFontScale('standard')">标准 (推荐)</button>
-            <button class="choice-chip" data-scale="comfort" onclick="selectFontScale('comfort')">舒适</button>
-            <button class="choice-chip" data-scale="large" onclick="selectFontScale('large')">大字</button>
-          </div>
+      <form id="form-custom-link" onsubmit="handleSaveCustomLink(event)" style="display:flex; flex-direction:column; gap:12px;">
+        <input type="hidden" id="cl-id">
+        <div class="form-group">
+          <label class="form-label">名称</label>
+          <input type="text" id="cl-name" class="input-modern" placeholder="例如: 远程 Jellyfin" required>
         </div>
-
-        <div class="cyber-card" style="padding:8px 10px;">
-          <div style="font-weight:700; color:var(--text-pure); font-size:0.92em;">✨ 物理动效与悬浮特效</div>
-          <p style="font-size:0.78em; color:var(--text-muted); margin-bottom:4px;">控制卡片 3D 旋转与悬浮动画，低性能设备推荐轻量或关闭</p>
-          <div class="choice-chip-group" id="group-motion">
-            <button class="choice-chip" data-motion="full" onclick="selectMotion('full')">完整 3D 动效</button>
-            <button class="choice-chip active" data-motion="light" onclick="selectMotion('light')">轻量悬浮 (默认)</button>
-            <button class="choice-chip" data-motion="off" onclick="selectMotion('off')">关闭全部动效</button>
-          </div>
+        <div class="form-group">
+          <label class="form-label">图标</label>
+          <input type="text" id="cl-icon" class="input-modern" value="🌐">
         </div>
-
-        <div class="cyber-card" style="padding:8px 10px;">
-          <div style="font-weight:700; color:var(--text-pure); font-size:0.92em;">📦 页面内嵌 (IFrame) 模式</div>
-          <p style="font-size:0.78em; color:var(--text-muted); margin-bottom:4px;">关闭后文件系统和文件闪传将显示独立卡片并在外部打开</p>
-          <div style="display:flex; gap:12px; margin-top:4px;">
-            <label style="display:flex; align-items:center; gap:5px; font-size:0.88em; cursor:pointer;">
-              <input type="checkbox" id="chk-embed-alist" checked onchange="handleEmbeddingChange()">
-              <span>内嵌 AListLite 文件系统</span>
-            </label>
-            <label style="display:flex; align-items:center; gap:5px; font-size:0.88em; cursor:pointer;">
-              <input type="checkbox" id="chk-embed-fsend" checked onchange="handleEmbeddingChange()">
-              <span>内嵌文件闪传</span>
-            </label>
-          </div>
+        <div class="form-group">
+          <label class="form-label">链接地址 (支持 {remote_ip} / {star_ip} / {ip})</label>
+          <input type="text" id="cl-url" class="input-modern" placeholder="http://{remote_ip}:8096" required>
         </div>
-
-        <div class="cyber-card" style="padding:8px 10px;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-weight:700; color:var(--text-pure); font-size:0.92em;">🧭 导航栏项目排序与显隐</div>
-              <p style="font-size:0.78em; color:var(--text-muted);">自定义顶部导航的展示顺序或隐藏不常用的项目</p>
-            </div>
-            <button class="btn-hud" style="font-size:0.78em;" onclick="resetNavSettings()">恢复默认</button>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;" id="settings-nav-list"></div>
+        <div class="form-group">
+          <label class="form-label">说明</label>
+          <input type="text" id="cl-desc" class="input-modern" placeholder="媒体服务连接">
         </div>
-
-        <div class="cyber-card" style="padding:8px 10px;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-weight:700; color:var(--text-pure); font-size:0.92em;">⚙️ NAS 服务展示排序与隐藏</div>
-              <p style="font-size:0.78em; color:var(--text-muted);">调整服务中心及首页卡片展示顺序；隐藏仅隐藏展示，不停止服务</p>
-            </div>
-            <button class="btn-hud" style="font-size:0.78em;" onclick="resetServiceSettings()">恢复默认</button>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;" id="settings-services-list"></div>
-        </div>
-      </div>
-
-      <div style="padding:10px 14px; border-top:1px solid var(--border-line); display:flex; justify-content:space-between; align-items:center;">
-        <span style="font-size:0.8em; color:var(--text-dim);">修改将保存至 config/config.json</span>
-        <div style="display:flex; gap:6px;">
-          <button class="btn-hud" onclick="closeSettingsModal()">取消</button>
-          <button class="btn-copy-action" style="padding:5px 16px; font-size:0.9em;" onclick="saveAllSettingsToBackend()">💾 保存配置并全端生效</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 帮助模态框 -->
-  <div class="hud-dialog-mask" id="modal-help" onclick="closeModalOnMask(event, 'modal-help')">
-    <div class="hud-dialog-card" style="max-width:620px;">
-      <div class="dialog-header">
-        <div class="dialog-title">
-          <span>📖 PocketNAS Pro 多端挂载与使用教程</span>
-        </div>
-        <button class="btn-hud-icon" onclick="closeHelpModal()">✕</button>
-      </div>
-      <div class="dialog-body">
-        <div class="ep-card">
-          <div class="ep-title-txt">📺 WebDAV 局域网挂载教程 (推荐 ⭐)</div>
-          <p style="font-size:0.82em; color:var(--text-muted); line-height:1.5;">
-            • <strong>macOS 访达</strong>：桌面按 <code>Cmd + K</code>，输入 <code>http://[手机IP]:5244/dav</code> 连接即可将手机存储挂载为 Mac 原生网络磁盘。<br>
-            • <strong>Windows 映射驱动器</strong>：打开「此电脑」，点击「映射网络驱动器」，文件夹输入 <code>http://[手机IP]:5244/dav</code> 即可分配盘符。<br>
-            • <strong>智能电视 / Kodi / Infuse / 影视仓</strong>：添加 WebDAV 视频源，端口 5244，路径 <code>/dav</code>，千兆局域网免解压秒播 4K 原画原盘！
-          </p>
-        </div>
-
-        <div class="ep-card">
-          <div class="ep-title-txt">🌐 Tailscale 远程穿透全端挂载教程</div>
-          <p style="font-size:0.82em; color:var(--text-muted); line-height:1.5;">
-            • <strong>出差与户外直连</strong>：在电脑/电视登录 Tailscale，使用 <code>http://[Tailscale固定IP]:5244/dav</code>，无论何时何地均可直接挂载家里 NAS 手机进行 4K 播放与文件调取。<br>
-            • <strong>安全免公网</strong>：基于 WireGuard 端到端加密直连，免公网 IP，免端口转发。
-          </p>
-        </div>
-
-        <div class="ep-card">
-          <div class="ep-title-txt">⚡ 24/7 原生安全轻量 FTP 教程</div>
-          <p style="font-size:0.82em; color:var(--text-muted); line-height:1.5;">
-            • <strong>连接端口</strong>：<code>2121</code>（支持匿名免密登录）。<br>
-            • <strong>手机端</strong>：推荐使用 <strong>MT 管理器</strong> 侧边栏 FTP 客户端，全盘文件极速读写。<br>
-            • <strong>电脑端</strong>：推荐使用 FileZilla / WinSCP，输入手机局域网 IP 与端口 2121，选择匿名连接。
-          </p>
-        </div>
-
-        <div class="ep-card">
-          <div class="ep-title-txt">📁 SMB / Windows 网络邻居教程</div>
-          <p style="font-size:0.82em; color:var(--text-muted); line-height:1.5;">
-            • <strong>Windows 访问</strong>：在文件资源管理器地址栏直接输入 <code>\\[手机IP]\PocketNAS</code> 或 <code>\\[手机IP]</code>。<br>
-            • <strong>macOS 连接</strong>：访达按 <code>Cmd + K</code> 输入 <code>smb://[手机IP]/PocketNAS</code>，以“客人”身份连接。
-          </p>
-        </div>
-
-        <div class="ep-card">
-          <div class="ep-title-txt">❓ 常见问题与排错指引 (FAQ)</div>
-          <p style="font-size:0.82em; color:var(--text-muted); line-height:1.5;">
-            <strong>Q: 电脑或电视为什么连不上手机的 NAS？</strong><br>
-            A: 请确保手机与电脑/电视处于同一 Wi-Fi 局域网（或均连接到同一个 Tailscale 虚拟局域网），且路由器未开启 AP 隔离。<br><br>
-            <strong>Q: 手机重新连接 Wi-Fi 后 IP 为什么改变？</strong><br>
-            A: 建议在路由器后台将手机的 MAC 地址绑定为静态 IP，或直接使用 Tailscale 分配的永久固定 IP。<br><br>
-            <strong>Q: 熄屏待机后服务会被系统杀死吗？</strong><br>
-            A: PocketNAS Pro 采用 Go 原生极低功耗守护进程，待机仅约 0.3W；请在手机系统电池设置中将 Root 管理器（KernelSU/Magisk）加入白名单。
-          </p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 自定义服务添加与详情弹窗 -->
-  <div class="hud-dialog-mask" id="modal-custom-service" onclick="closeModalOnMask(event, 'modal-custom-service')">
-    <div class="hud-dialog-card" style="max-width:480px;">
-      <div class="dialog-header">
-        <div class="dialog-title" id="cs-modal-title">添加自定义服务</div>
-        <button class="btn-hud-icon" onclick="closeCustomServiceModal()">✕</button>
-      </div>
-      <form id="form-custom-service" onsubmit="handleSaveCustomService(event)" style="padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
-        <input type="hidden" id="cs-id" value="">
-        <div style="display:flex; flex-direction:column; gap:3px;">
-          <label style="font-size:0.8em; color:var(--text-muted);">服务显示名称 *</label>
-          <input type="text" id="cs-name" required placeholder="如: Web 终端 / 青龙面板" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-          <div style="display:flex; flex-direction:column; gap:3px;">
-            <label style="font-size:0.8em; color:var(--text-muted);">目标进程名称</label>
-            <input type="text" id="cs-process" placeholder="如: ttyd / qinglong" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
-          </div>
-          <div style="display:flex; flex-direction:column; gap:3px;">
-            <label style="font-size:0.8em; color:var(--text-muted);">监听端口 (TCP) *</label>
-            <input type="number" id="cs-port" required placeholder="如: 7681" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
-          </div>
-        </div>
-        <div style="display:flex; flex-direction:column; gap:3px;">
-          <label style="font-size:0.8em; color:var(--text-muted);">运行检测策略</label>
-          <select id="cs-detect" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
-            <option value="PROCESS_OR_PORT">进程存在 或 端口监听 (推荐)</option>
-            <option value="PROCESS_AND_PORT">进程存在 且 端口监听</option>
-            <option value="PORT">仅检测端口监听</option>
-            <option value="PROCESS">仅检测进程存在</option>
-          </select>
-        </div>
-        <div style="display:flex; align-items:center; gap:6px; margin:2px 0;">
-          <input type="checkbox" id="cs-web" checked>
-          <label for="cs-web" style="font-size:0.85em; color:var(--text-pure); cursor:pointer;">开启 Web 网页快捷访问入口</label>
-        </div>
-        <div style="display:flex; flex-direction:column; gap:3px;">
-          <label style="font-size:0.8em; color:var(--text-muted);">Web 访问地址模板 ({ip} 自动替换)</label>
-          <input type="text" id="cs-weburl" placeholder="http://{ip}:7681" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
-        </div>
-        <div style="display:flex; flex-direction:column; gap:3px;">
-          <label style="font-size:0.8em; color:var(--text-muted);">服务描述 / 说明</label>
-          <input type="text" id="cs-desc" placeholder="简要说明" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
-        </div>
-        <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
-          <button type="button" class="btn-hud" onclick="closeCustomServiceModal()">取消</button>
-          <button type="submit" class="btn-copy-action" style="padding:6px 14px;">保存服务</button>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="btn-soft" onclick="closeCustomLinkModal()">取消</button>
+          <button type="submit" class="btn-primary-grad">保存</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 自定义外网链接添加/编辑弹窗 -->
-  <div class="hud-dialog-mask" id="modal-custom-link" onclick="closeModalOnMask(event, 'modal-custom-link')">
-    <div class="hud-dialog-card" style="max-width:460px;">
-      <div class="dialog-header">
-        <div class="dialog-title" id="cl-modal-title">添加常用直达链接</div>
-        <button class="btn-hud-icon" onclick="closeCustomLinkModal()">✕</button>
+  <!-- ================= 弹窗 2: 添加自定义监控服务 ================= -->
+  <div class="modal-mask" id="modal-custom-service" onclick="closeModalOnMask(event, 'modal-custom-service')">
+    <div class="modal-card">
+      <div class="card-header">
+        <span class="card-title" id="cs-modal-title">添加自定义服务</span>
+        <button class="btn-xs" onclick="closeCustomServiceModal()">关闭</button>
       </div>
-      <form id="form-custom-link" onsubmit="handleSaveCustomLink(event)" style="padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
-        <input type="hidden" id="cl-id" value="">
-        <div style="display:grid; grid-template-columns:1fr 3fr; gap:6px;">
-          <div style="display:flex; flex-direction:column; gap:3px;">
-            <label style="font-size:0.8em; color:var(--text-muted);">图标 / Emoji</label>
-            <input type="text" id="cl-icon" value="🌐" style="text-align:center; background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:1.1em;">
-          </div>
-          <div style="display:flex; flex-direction:column; gap:3px;">
-            <label style="font-size:0.8em; color:var(--text-muted);">链接名称 *</label>
-            <input type="text" id="cl-name" required placeholder="如: 青龙面板 / Qbittorrent" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
-          </div>
+      <form id="form-custom-service" onsubmit="handleSaveCustomService(event)" style="display:flex; flex-direction:column; gap:12px;">
+        <input type="hidden" id="cs-id">
+        <div class="form-group">
+          <label class="form-label">服务名称</label>
+          <input type="text" id="cs-name" class="input-modern" placeholder="例如: Syncthing" required>
         </div>
-        <div style="display:flex; flex-direction:column; gap:3px;">
-          <label style="font-size:0.8em; color:var(--text-muted);">访问链接 URL * (支持 {ts_ip} 自动替换)</label>
-          <input type="text" id="cl-url" required placeholder="http://{ts_ip}:5700 或 https://..." style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-family:var(--font-mono); font-size:0.88em;">
+        <div class="form-group">
+          <label class="form-label">进程名关键字 (可选)</label>
+          <input type="text" id="cs-process" class="input-modern" placeholder="例如: syncthing">
         </div>
-        <div style="display:flex; flex-direction:column; gap:3px;">
-          <label style="font-size:0.8em; color:var(--text-muted);">描述说明</label>
-          <input type="text" id="cl-desc" placeholder="简要说明用途" style="background:var(--bg-well); border:1px solid var(--border-line); padding:6px 8px; color:var(--text-pure); border-radius:4px; font-size:0.9em;">
+        <div class="form-group">
+          <label class="form-label">端口号</label>
+          <input type="number" id="cs-port" class="input-modern" placeholder="例如: 8384" required>
         </div>
-        <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
-          <button type="button" class="btn-hud" onclick="closeCustomLinkModal()">取消</button>
-          <button type="submit" class="btn-copy-action" style="padding:6px 14px;">保存链接</button>
+        <div class="form-group">
+          <label class="form-label">访问地址模板</label>
+          <input type="text" id="cs-weburl" class="input-modern" placeholder="http://{ip}:8384">
+        </div>
+        <div class="form-group">
+          <label class="form-label">说明</label>
+          <input type="text" id="cs-desc" class="input-modern" placeholder="文件夹自动同步">
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="btn-soft" onclick="closeCustomServiceModal()">取消</button>
+          <button type="submit" class="btn-primary-grad">保存</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 服务详情查看弹窗 -->
-  <div class="hud-dialog-mask" id="modal-service-detail" onclick="closeModalOnMask(event, 'modal-service-detail')">
-    <div class="hud-dialog-card" style="max-width:440px;">
-      <div class="dialog-header">
-        <div class="dialog-title" id="sd-title">服务详情</div>
-        <button class="btn-hud-icon" onclick="closeServiceDetailModal()">✕</button>
+  <!-- ================= 弹窗 3: 连接说明 ================= -->
+  <div class="modal-mask" id="modal-help" onclick="closeModalOnMask(event, 'modal-help')">
+    <div class="modal-card">
+      <div class="card-header">
+        <span class="card-title">📖 PocketNAS 连接说明</span>
+        <button class="btn-xs" onclick="closeHelpModal()">关闭</button>
       </div>
-      <div class="dialog-body" id="sd-content"></div>
+      <div style="display:flex; flex-direction:column; gap:12px; font-size:0.85rem; color:var(--text-secondary);">
+        <div class="step-box">
+          <div class="step-title" style="color:var(--text-primary);">📂 1. AList 与 WebDAV 挂载</div>
+          <div>AList 网页地址：<code>http://[IP]:5244</code>；WebDAV 挂载地址：<code>http://[IP]:5244/dav</code>。可在电脑或播放器中添加该 WebDAV 地址直接访问手机文件。</div>
+        </div>
+        <div class="step-box">
+          <div class="step-title" style="color:var(--text-primary);">⚡ 2. 文件闪传 (网页传输)</div>
+          <div>文件闪传地址：<code>http://[IP]:2333</code>（无额外路径后缀）。确保手机端已安装并运行 <a href="https://www.xiaolifaa.com/" target="_blank" style="color:var(--accent-star); text-decoration:underline;">文件闪传客户端</a>，即可在电脑浏览器直接分类查看照片与互传文件。</div>
+        </div>
+        <div class="step-box">
+          <div class="step-title" style="color:var(--text-primary);">✨ 3. 星空组网 (StarVPN) 异地连接</div>
+          <div>在手机上登录 <a href="https://www.starvpn.cn/" target="_blank" style="color:var(--accent-star); text-decoration:underline;">星空组网客户端</a> 后，把上方地址中的局域网 IP 替换为星空组网分配的 <code>192.168.188.x</code> 虚拟 IP 即可在外网直接访问。</div>
+        </div>
+      </div>
     </div>
   </div>
 
-  <!-- Toast 提示胶囊 -->
-  <div class="hud-toast" id="toast">
-    <span id="toast-text">提示信息</span>
+  <div id="toast" class="toast-capsule">
+    <span id="toast-text">已复制</span>
   </div>
 
-  <script src="app.js?v=20260901_336"></script>
+  <script src="app.js?v=20261015_341"></script>
 </body>
 </html>

@@ -1,9 +1,12 @@
 #!/system/bin/sh
-# PocketNAS Pro v3.3.4 - Ultra-Low Power Go Daemon Manager
+# PocketNAS Pro v3.4.0 - Ultra-Low Power Go Daemon & StarVPN Tunnel Manager
 # Clean Port Cleanup, Single Go Binary Execution (0-Fork, 0-Disk I/O)
 
 MODDIR=${0%/*}
 [ -d "$MODDIR" ] || MODDIR="/data/adb/modules/pocket_nas"
+
+MOD_VER=$(grep '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d'=' -f2)
+[ -z "$MOD_VER" ] && MOD_VER="v3.4.0"
 
 # 1. 等待系统开机广播完成
 until [ "$(getprop sys.boot_completed)" = "1" ]; do
@@ -39,7 +42,7 @@ mkdir -p "$MODDIR/web/api" 2>/dev/null
 LOG_FILE="$MODDIR/logs/service.log"
 
 log() {
-    local ts=$(date "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "2026-08-25 09:00:00")
+    local ts=$(date "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "2026-10-15 09:00:00")
     echo "[$ts] $1" >> "$LOG_FILE" 2>/dev/null
     if [ -f "$LOG_FILE" ]; then
         local sz=$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)
@@ -50,17 +53,22 @@ log() {
     fi
 }
 
-log "PocketNAS Pro 服务启动流程开始..."
+log "PocketNAS Pro ${MOD_VER} 服务启动流程开始..."
 
 chmod 777 /data/local/tmp/nas 2>/dev/null
+chmod 666 /dev/net/tun 2>/dev/null
 chmod -R 755 "$MODDIR/scripts" 2>/dev/null
 chmod -R 755 "$MODDIR/server" 2>/dev/null
 [ -f "$MODDIR/server/nas_server" ] && chmod 755 "$MODDIR/server/nas_server" 2>/dev/null
 
 PORT=8080
+ALIST_PORT=5244
 if [ -f "$MODDIR/config/config.json" ]; then
     PORT_CONF=$(grep -o '"port"[^:]*:[^,]*' "$MODDIR/config/config.json" | tr -dc '0-9')
     [ -n "$PORT_CONF" ] && [ "$PORT_CONF" -gt 0 ] && PORT="$PORT_CONF"
+
+    ALIST_CONF=$(grep -o '"alist_port"[^:]*:[^,]*' "$MODDIR/config/config.json" | tr -dc '0-9')
+    [ -n "$ALIST_CONF" ] && [ "$ALIST_CONF" -gt 0 ] && ALIST_PORT="$ALIST_CONF"
 fi
 
 # 4. 彻底释放旧端口占用与旧进程 (解决 address already in use)
@@ -74,10 +82,16 @@ if [ -n "$BB" ]; then
 fi
 sleep 2
 
-# 5. 开放 FTP/Web 端口及数据传输通道 (防止 VPN / 热点防火墙拦截)
+# 5. 开放 FTP/Web/WebDAV 端口及星空组网 (StarVPN) / Tailscale 虚拟网卡通道
 iptables -I INPUT -p tcp --dport 2121 -j ACCEPT 2>/dev/null
 iptables -I INPUT -p tcp --dport 20000:20050 -j ACCEPT 2>/dev/null
 iptables -I INPUT -p tcp --dport "$PORT" -j ACCEPT 2>/dev/null
+iptables -I INPUT -p tcp --dport "$ALIST_PORT" -j ACCEPT 2>/dev/null
+iptables -I INPUT -p tcp --dport 2333 -j ACCEPT 2>/dev/null
+iptables -I INPUT -i tun+ -j ACCEPT 2>/dev/null
+iptables -I INPUT -i starvpn+ -j ACCEPT 2>/dev/null
+iptables -I INPUT -i edge+ -j ACCEPT 2>/dev/null
+iptables -I INPUT -i tailscale+ -j ACCEPT 2>/dev/null
 ip6tables -I INPUT -p tcp --dport 2121 -j ACCEPT 2>/dev/null
 
 # 6. 启动主守护服务
@@ -85,7 +99,7 @@ start_daemon() {
     # 优先启动编译好的 Go 原生单二进制 (0-Fork, 0-Disk I/O)
     if [ -f "$MODDIR/server/nas_server" ] && [ -x "$MODDIR/server/nas_server" ]; then
         nohup "$MODDIR/server/nas_server" >> "$LOG_FILE" 2>&1 &
-        log "PocketNAS Go 原生守护进程已启动 (Web: $PORT, FTP: 2121)"
+        log "PocketNAS Go 原生守护进程 (${MOD_VER}) 已启动 (Web: $PORT, FTP: 2121, 星空组网自动嗅探已开启)"
         return 0
     elif [ -n "$BB" ]; then
         # 备用轻量启动

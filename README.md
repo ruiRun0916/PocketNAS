@@ -1,7 +1,7 @@
 # 口袋 NAS · PocketNAS Pro 
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v3.2.2-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Release-v3.4.1-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Go-1.22+-00ADD8?style=flat-square&logo=go" alt="Go" />
   <img src="https://img.shields.io/badge/Architecture-ARM64%20(Pure%20Go%20Static)-green?style=flat-square" alt="Architecture" />
   <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20Magisk%20%7C%20APatch-blueviolet?style=flat-square" alt="Root" />
@@ -105,7 +105,7 @@ PocketNAS Pro 深度打通了苹果、微软、安卓、智能电视等多端生
 
 ## 📊 功耗表现实测（Xiaomi 11 Ultra / Snapdragon 888）
 
-| 运行状态 | 旧版 Shell 轮询架构 | PocketNAS Pro v3.2.2 (Go 原生) | 优化幅度 |
+| 运行状态 | 旧版 Shell 轮询架构 | PocketNAS Pro v3.4.1 (Go 原生) | 优化幅度 |
 | :--- | :--- | :--- | :--- |
 | **熄屏待机功耗** | ~ 2.2W - 3.4W (高频唤醒锁核) | **~ 0.3W (小核休眠 710MHz)** | ⬇️ **降低约 85% - 90%** |
 | **亮屏空闲功耗** | ~ 2.5W - 3.8W | **~ 1.x W** | ⬇️ **降低约 60%** |
@@ -129,7 +129,7 @@ chmod 755 nas_server
 ## 📥 安装与使用指南
 
 1. **刷入模块**：
-   - 在 **KernelSU / Magisk / APatch** 管理器中选择 `PocketNAS-Pro-v3.2.2.zip` 刷入并重启手机。
+   - 在 **KernelSU / Magisk / APatch** 管理器中选择 `PocketNAS-Pro-v3.4.1.zip` 刷入并重启手机。
 2. **进入控制台**：
    - 在模块列表中点击「执行 / Action」，自动复制 WebDAV 挂载链接并直接在手机浏览器中打开 Web 控制台；
    - 或局域网内任意设备浏览器访问：`http://[手机局域网IP]:8080`。

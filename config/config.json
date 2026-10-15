@@ -1,5 +1,6 @@
 {
   "app_name": "PocketNAS Pro",
+  "version": "v3.4.1",
   "port": 8080,
   "ftp_port": 2121,
   "refresh_seconds": 2,
@@ -7,76 +8,83 @@
   "network_interface": "wlan0",
   "alist_port": 5244,
   "ui": {
-    "font_scale": "standard",
-    "motion": "light",
+    "theme": "dark",
     "navigation": {
       "order": [
         "overview",
-        "storage",
-        "network",
-        "services",
         "alist",
         "fsend",
-        "speedtest",
-        "tailscale"
+        "remote",
+        "settings"
       ],
       "visible": {
         "overview": true,
-        "storage": true,
-        "network": true,
-        "services": true,
         "alist": true,
         "fsend": true,
-        "speedtest": true,
-        "tailscale": true
+        "remote": true,
+        "settings": true
       }
     },
     "services": {
       "order": [
-        "alist",
         "webdav",
+        "alist",
         "ftp",
-        "smb",
-        "fsend"
+        "fsend",
+        "smb"
       ],
       "visible": {
-        "alist": true,
         "webdav": true,
+        "alist": true,
         "ftp": true,
-        "smb": true,
-        "fsend": true
+        "fsend": true,
+        "smb": false
       }
     },
     "embedding": {
-      "alist": true,
-      "fsend": true
+      "alist": false,
+      "fsend": false
+    },
+    "remote_access": {
+      "active_provider": "starvpn",
+      "starvpn": {
+        "ip": "",
+        "auto_detect": true,
+        "account": "",
+        "enabled": true
+      },
+      "tailscale": {
+        "ip": "",
+        "magic_dns": ""
+      },
+      "custom_links": [
+        {
+          "id": "link_star_webdav",
+          "name": "远程 WebDAV 挂载",
+          "url": "http://{remote_ip}:5244/dav",
+          "icon": "📁",
+          "desc": "异地挂载网盘与播放媒体文件"
+        },
+        {
+          "id": "link_star_webui",
+          "name": "远程 NAS 控制台",
+          "url": "http://{remote_ip}:8080",
+          "icon": "🌐",
+          "desc": "异地查看设备状态与管理服务"
+        },
+        {
+          "id": "link_star_admin",
+          "name": "星空组网管理后台",
+          "url": "https://www.starvpn.cn/user/login.html",
+          "icon": "✨",
+          "desc": "管理星空组网成员账号与虚拟网络"
+        }
+      ]
     },
     "tailscale": {
       "ip": "",
       "magic_dns": "",
-      "custom_links": [
-        {
-          "id": "link_ts_webdav",
-          "name": "Tailscale 远程 WebDAV",
-          "url": "http://{ts_ip}:5244/dav",
-          "icon": "📺",
-          "desc": "异地远程挂载 4K 原画免解压播放"
-        },
-        {
-          "id": "link_ts_webui",
-          "name": "Tailscale 远程控制台",
-          "url": "http://{ts_ip}:8080",
-          "icon": "🌐",
-          "desc": "异地全功能遥测与运维控制"
-        },
-        {
-          "id": "link_ts_admin",
-          "name": "Tailscale 管理后台",
-          "url": "https://login.tailscale.com/admin/machines",
-          "icon": "🛡️",
-          "desc": "设备在线状态与子网路由管理"
-        }
-      ]
+      "custom_links": []
     }
   }
 }

@@ -30,7 +30,21 @@ type CustomLink struct {
 type TailscaleConfig struct {
 	IP          string       `json:"ip"`
 	MagicDNS    string       `json:"magic_dns"`
-	CustomLinks []CustomLink `json:"custom_links"`
+	CustomLinks []CustomLink `json:"custom_links,omitempty"`
+}
+
+type StarVPNConfig struct {
+	IP         string `json:"ip"`
+	AutoDetect bool   `json:"auto_detect"`
+	Account    string `json:"account"`
+	Enabled    bool   `json:"enabled"`
+}
+
+type RemoteAccessConfig struct {
+	ActiveProvider string          `json:"active_provider"`
+	StarVPN        StarVPNConfig   `json:"starvpn"`
+	Tailscale      TailscaleConfig `json:"tailscale"`
+	CustomLinks    []CustomLink    `json:"custom_links"`
 }
 
 type NavigationConfig struct {
@@ -49,16 +63,19 @@ type EmbeddingConfig struct {
 }
 
 type UIConfig struct {
-	FontScale  string           `json:"font_scale"`
-	Motion     string           `json:"motion"`
-	Navigation NavigationConfig `json:"navigation"`
-	Services   ServicesUIConfig `json:"services"`
-	Embedding  EmbeddingConfig  `json:"embedding"`
-	Tailscale  TailscaleConfig  `json:"tailscale"`
+	Theme        string             `json:"theme,omitempty"`
+	FontScale    string             `json:"font_scale,omitempty"`
+	Motion       string             `json:"motion,omitempty"`
+	Navigation   NavigationConfig   `json:"navigation"`
+	Services     ServicesUIConfig   `json:"services"`
+	Embedding    EmbeddingConfig    `json:"embedding"`
+	RemoteAccess RemoteAccessConfig `json:"remote_access"`
+	Tailscale    TailscaleConfig    `json:"tailscale,omitempty"`
 }
 
 type Config struct {
 	AppName          string   `json:"app_name"`
+	Version          string   `json:"version"`
 	Port             int      `json:"port"`
 	FtpPort          int      `json:"ftp_port"`
 	RefreshSeconds   int      `json:"refresh_seconds"`
@@ -118,6 +135,15 @@ type NetworkInfo struct {
 	TotalUpload   string `json:"total_upload"`
 }
 
+type RemoteAccessTelemetry struct {
+	StarVPNDetected   bool   `json:"starvpn_detected"`
+	StarVPNIP         string `json:"starvpn_ip"`
+	StarVPNIface      string `json:"starvpn_iface"`
+	TailscaleDetected bool   `json:"tailscale_detected"`
+	TailscaleIP       string `json:"tailscale_ip"`
+	TailscaleIface    string `json:"tailscale_iface"`
+}
+
 type ProtocolStatus struct {
 	Name   string `json:"name"`
 	Port   int    `json:"port"`
@@ -149,6 +175,7 @@ type StatusSnapshot struct {
 	CPU               CPUInfo                   `json:"cpu"`
 	Temperature       TempInfo                  `json:"temperature"`
 	Network           NetworkInfo               `json:"network"`
+	RemoteAccess      RemoteAccessTelemetry     `json:"remote_access"`
 	Protocols         map[string]ProtocolStatus `json:"protocols"`
 	Services          []ServiceSnapshot         `json:"services"`
 	Battery           BatteryHealthInfo         `json:"battery"`
@@ -177,25 +204,41 @@ func getExecutableDir() string {
 }
 
 func defaultUIConfig() UIConfig {
+	defaultLinks := []CustomLink{
+		{ID: "link_star_webdav", Name: "远程 WebDAV 挂载", URL: "http://{remote_ip}:5244/dav", Icon: "📁", Desc: "异地挂载网盘与播放媒体文件"},
+		{ID: "link_star_webui", Name: "远程 NAS 控制台", URL: "http://{remote_ip}:8080", Icon: "🌐", Desc: "异地查看设备状态与管理服务"},
+		{ID: "link_star_admin", Name: "星空组网管理后台", URL: "https://www.starvpn.cn/user/login.html", Icon: "✨", Desc: "管理星空组网成员账号与虚拟网络"},
+	}
 	return UIConfig{
+		Theme:     "dark",
 		FontScale: "standard",
 		Motion:    "light",
 		Navigation: NavigationConfig{
-			Order:   []string{"overview", "storage", "network", "services", "alist", "fsend", "speedtest", "tailscale"},
-			Visible: map[string]bool{"overview": true, "storage": true, "network": true, "services": true, "alist": true, "fsend": true, "speedtest": true, "tailscale": true},
+			Order:   []string{"overview", "alist", "fsend", "remote", "settings"},
+			Visible: map[string]bool{"overview": true, "alist": true, "fsend": true, "remote": true, "settings": true},
 		},
 		Services: ServicesUIConfig{
-			Order:   []string{"alist", "webdav", "ftp", "smb", "fsend"},
-			Visible: map[string]bool{"alist": true, "webdav": true, "ftp": true, "smb": true, "fsend": true},
+			Order:   []string{"webdav", "alist", "ftp", "fsend", "smb"},
+			Visible: map[string]bool{"webdav": true, "alist": true, "ftp": true, "fsend": true, "smb": false},
 		},
-		Embedding: EmbeddingConfig{Alist: true, Fsend: true},
-		Tailscale: TailscaleConfig{
-			IP: "",
-			CustomLinks: []CustomLink{
-				{ID: "link_ts_webdav", Name: "Tailscale 远程 WebDAV", URL: "http://{ts_ip}:5244/dav", Icon: "📺", Desc: "异地远程挂载 4K 原画免解压播放"},
-				{ID: "link_ts_webui", Name: "Tailscale 远程控制台", URL: "http://{ts_ip}:8080", Icon: "🌐", Desc: "异地全功能遥测与运维控制"},
-				{ID: "link_ts_admin", Name: "Tailscale 管理后台", URL: "https://login.tailscale.com/admin/machines", Icon: "🛡️", Desc: "设备在线状态与子网路由管理"},
+		Embedding: EmbeddingConfig{Alist: false, Fsend: false},
+		RemoteAccess: RemoteAccessConfig{
+			ActiveProvider: "starvpn",
+			StarVPN: StarVPNConfig{
+				IP:         "",
+				AutoDetect: true,
+				Account:    "",
+				Enabled:    true,
 			},
+			Tailscale: TailscaleConfig{
+				IP:       "",
+				MagicDNS: "",
+			},
+			CustomLinks: defaultLinks,
+		},
+		Tailscale: TailscaleConfig{
+			IP:          "",
+			CustomLinks: defaultLinks,
 		},
 	}
 }
@@ -203,6 +246,7 @@ func defaultUIConfig() UIConfig {
 func loadConfig(bDir string, explicitConfigPath string) (Config, string) {
 	cfg := Config{
 		AppName:          "PocketNAS Pro",
+		Version:          "v3.4.1",
 		Port:             8080,
 		FtpPort:          2121,
 		RefreshSeconds:   2,
@@ -245,17 +289,25 @@ func loadConfig(bDir string, explicitConfigPath string) (Config, string) {
 		}
 	}
 
-	if cfg.UI.FontScale == "" {
-		cfg.UI.FontScale = "standard"
+	defUI := defaultUIConfig()
+	if cfg.UI.RemoteAccess.ActiveProvider == "" {
+		cfg.UI.RemoteAccess.ActiveProvider = "starvpn"
 	}
-	if cfg.UI.Motion == "" {
-		cfg.UI.Motion = "light"
+	if len(cfg.UI.RemoteAccess.CustomLinks) == 0 {
+		if len(cfg.UI.Tailscale.CustomLinks) > 0 {
+			cfg.UI.RemoteAccess.CustomLinks = cfg.UI.Tailscale.CustomLinks
+		} else {
+			cfg.UI.RemoteAccess.CustomLinks = defUI.RemoteAccess.CustomLinks
+		}
+	}
+	if cfg.UI.RemoteAccess.Tailscale.IP == "" && cfg.UI.Tailscale.IP != "" {
+		cfg.UI.RemoteAccess.Tailscale.IP = cfg.UI.Tailscale.IP
 	}
 	if len(cfg.UI.Navigation.Order) == 0 {
-		cfg.UI.Navigation = defaultUIConfig().Navigation
+		cfg.UI.Navigation = defUI.Navigation
 	}
 	if len(cfg.UI.Services.Order) == 0 {
-		cfg.UI.Services = defaultUIConfig().Services
+		cfg.UI.Services = defUI.Services
 	}
 
 	if _, err := os.Stat(cfg.StoragePath); err != nil {
@@ -272,6 +324,12 @@ func loadConfig(bDir string, explicitConfigPath string) (Config, string) {
 }
 
 func saveUIConfigLocked(newUI UIConfig) error {
+	// Keep legacy tailscale synced with remote_access.tailscale
+	if newUI.RemoteAccess.Tailscale.IP != "" {
+		newUI.Tailscale.IP = newUI.RemoteAccess.Tailscale.IP
+	} else if newUI.Tailscale.IP != "" {
+		newUI.RemoteAccess.Tailscale.IP = newUI.Tailscale.IP
+	}
 	serverConfig.UI = newUI
 
 	if actualConfigPath == "" {
@@ -287,6 +345,7 @@ func saveUIConfigLocked(newUI UIConfig) error {
 	}
 
 	diskMap["app_name"] = serverConfig.AppName
+	diskMap["version"] = "v3.4.1"
 	diskMap["port"] = serverConfig.Port
 	diskMap["ftp_port"] = serverConfig.FtpPort
 	diskMap["refresh_seconds"] = serverConfig.RefreshSeconds
@@ -345,7 +404,7 @@ func formatKB(kb uint64) string {
 		return "--"
 	}
 	if kb >= 1048576 {
-		return fmt.Sprintf("%.1f GB", float64(kb)/1048576.0)
+		return fmt.Sprintf("%.1f GB", float64(kb)/1073741824.0*1024.0)
 	}
 	return fmt.Sprintf("%d MB", kb/1024)
 }
@@ -367,7 +426,9 @@ func getPhysicalLANIP() (net.IP, string) {
 		name := strings.ToLower(iface.Name)
 		if strings.HasPrefix(name, "tun") || strings.HasPrefix(name, "tap") ||
 			strings.HasPrefix(name, "ppp") || strings.HasPrefix(name, "dummy") ||
-			strings.HasPrefix(name, "sit") || strings.HasPrefix(name, "p2p") {
+			strings.HasPrefix(name, "sit") || strings.HasPrefix(name, "p2p") ||
+			strings.HasPrefix(name, "star") || strings.HasPrefix(name, "edge") ||
+			strings.HasPrefix(name, "n2n") || strings.HasPrefix(name, "tailscale") {
 			continue
 		}
 
@@ -386,6 +447,11 @@ func getPhysicalLANIP() (net.IP, string) {
 			}
 
 			if ip != nil && ip.To4() != nil && !ip.IsLoopback() {
+				ipStr := ip.To4().String()
+				// Skip StarVPN virtual subnet if somehow on non-tun interface
+				if strings.HasPrefix(ipStr, "192.168.188.") {
+					continue
+				}
 				if strings.HasPrefix(name, "wlan") || strings.HasPrefix(name, "eth") {
 					return ip.To4(), iface.Name
 				}
@@ -401,6 +467,83 @@ func getPhysicalLANIP() (net.IP, string) {
 		return fallbackIP, fallbackName
 	}
 	return net.ParseIP("127.0.0.1"), "lo"
+}
+
+// 自动探测星空组网 (StarVPN) 与 Tailscale 虚拟网卡及分配 IP
+func detectVirtualNetworks() RemoteAccessTelemetry {
+	res := RemoteAccessTelemetry{}
+
+	ifaces, err := net.Interfaces()
+	if err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			name := strings.ToLower(iface.Name)
+			addrs, err := iface.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, addr := range addrs {
+				var ip net.IP
+				switch v := addr.(type) {
+				case *net.IPNet:
+					ip = v.IP
+				case *net.IPAddr:
+					ip = v.IP
+				}
+				if ip == nil || ip.To4() == nil || ip.IsLoopback() {
+					continue
+				}
+				ip4 := ip.To4()
+				ipStr := ip4.String()
+
+				// 1. 识别 Tailscale (100.64.0.0/10 CGNAT 或 tailscale 接口)
+				if strings.HasPrefix(name, "tailscale") || (ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127) {
+					res.TailscaleDetected = true
+					res.TailscaleIP = ipStr
+					res.TailscaleIface = iface.Name
+					continue
+				}
+
+				// 2. 识别 星空组网 StarVPN (默认 192.168.188.x 网段，或 starvpn/edge/n2n/tun 接口)
+				if strings.HasPrefix(ipStr, "192.168.188.") ||
+					strings.Contains(name, "star") ||
+					strings.Contains(name, "edge") ||
+					strings.Contains(name, "n2n") {
+					res.StarVPNDetected = true
+					res.StarVPNIP = ipStr
+					res.StarVPNIface = iface.Name
+					continue
+				}
+
+				// 3. Android VPNService 创建的 tun0/tun1 接口 (非 Tailscale CGNAT 段时优先归类为组网隧道)
+				if (strings.HasPrefix(name, "tun") || strings.HasPrefix(name, "tap")) && res.StarVPNIP == "" {
+					res.StarVPNDetected = true
+					res.StarVPNIP = ipStr
+					res.StarVPNIface = iface.Name
+				}
+			}
+		}
+	}
+
+	// 若未自动嗅探到，回退读取用户在配置文件中保存的固定虚拟 IP
+	configMu.RLock()
+	manualStarIP := strings.TrimSpace(serverConfig.UI.RemoteAccess.StarVPN.IP)
+	manualTsIP := strings.TrimSpace(serverConfig.UI.RemoteAccess.Tailscale.IP)
+	if manualTsIP == "" {
+		manualTsIP = strings.TrimSpace(serverConfig.UI.Tailscale.IP)
+	}
+	configMu.RUnlock()
+
+	if res.StarVPNIP == "" && manualStarIP != "" {
+		res.StarVPNIP = manualStarIP
+	}
+	if res.TailscaleIP == "" && manualTsIP != "" {
+		res.TailscaleIP = manualTsIP
+	}
+
+	return res
 }
 
 func startMetricsCollector(storagePath string) {
@@ -514,14 +657,16 @@ func startMetricsCollector(storagePath string) {
 					if strings.Contains(line, ":") {
 						parts := strings.SplitN(line, ":", 2)
 						iface := strings.TrimSpace(parts[0])
-						if iface == "wlan0" || iface == "eth0" || iface == "rmnet_data0" || iface == "rndis0" || iface == "ap0" || iface == "tailscale0" {
+						if iface == "wlan0" || iface == "eth0" || iface == "rmnet_data0" || iface == "rndis0" || iface == "ap0" || iface == "tailscale0" || strings.HasPrefix(iface, "tun") || strings.HasPrefix(iface, "star") {
 							fields := strings.Fields(parts[1])
 							if len(fields) >= 9 {
 								rx, _ := strconv.ParseUint(fields[0], 10, 64)
 								tx, _ := strconv.ParseUint(fields[8], 10, 64)
 								curRx += rx
 								curTx += tx
-								netIf = iface
+								if iface == "wlan0" || iface == "eth0" {
+									netIf = iface
+								}
 							}
 						}
 					}
@@ -547,6 +692,7 @@ func startMetricsCollector(storagePath string) {
 				curMAC = ifaceObj.HardwareAddr.String()
 			}
 
+			remoteTelemetry := detectVirtualNetworks()
 			servicesList := GlobalServiceMonitor.GetSnapshots(curIP)
 
 			snapshotMu.Lock()
@@ -559,6 +705,7 @@ func startMetricsCollector(storagePath string) {
 			currentSnapshot.Network.TotalUpload = formatTraffic(curTx)
 			currentSnapshot.Network.IP = curIP
 			currentSnapshot.Network.Mac = curMAC
+			currentSnapshot.RemoteAccess = remoteTelemetry
 			currentSnapshot.Time = now.Format("2006-01-02 15:04:05")
 			currentSnapshot.StorageCategories = GlobalStorageScanner.GetSnapshot()
 			currentSnapshot.Services = servicesList
@@ -1316,6 +1463,7 @@ func main() {
 	}
 
 	GlobalHardwareInfo = DetectHardwareInfo()
+	GlobalBatteryProvider.Init()
 	GlobalStorageScanner.Init(serverConfig.StoragePath)
 	GlobalServiceMonitor.Init(configDir)
 
@@ -1524,10 +1672,11 @@ func main() {
 	}
 
 	fmt.Println("=========================================================")
-	fmt.Println(" [PocketNAS Pro v3.3.4] 守护进程启动就绪 (0-Fork, 0-Disk I/O)")
+	fmt.Println(" [PocketNAS Pro v3.4.1] 守护进程启动就绪 (0-Fork, 0-Disk I/O)")
 	fmt.Printf(" - 配置文件路径: %s\n", cfgDisplayPath)
 	fmt.Printf(" - Web 控制面板: http://0.0.0.0:%d\n", serverConfig.Port)
-	fmt.Printf(" - 原生安全 FTP: ftp://0.0.0.0:%d (根目录: %s)\n", serverConfig.FtpPort, serverConfig.StoragePath)
+	fmt.Printf(" - FTP 传输服务: ftp://0.0.0.0:%d (根目录: %s)\n", serverConfig.FtpPort, serverConfig.StoragePath)
+	fmt.Printf(" - 异地组网支持: 星空组网 (StarVPN) + Tailscale 双栈就绪\n")
 	fmt.Printf(" - 状态刷新间隔: %d 秒\n", serverConfig.RefreshSeconds)
 	fmt.Printf(" - 网页资源目录: %s\n", webDir)
 	fmt.Println("=========================================================")

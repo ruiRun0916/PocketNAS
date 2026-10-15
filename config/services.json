@@ -1,62 +1,62 @@
 [
   {
     "id": "alist",
-    "name": "AList / OpenList",
+    "name": "AList 文件管理",
     "builtin": true,
     "process": "droid.alistlite",
     "port": 5244,
     "detect": "PROCESS_OR_PORT",
     "web": true,
     "web_url": "http://{ip}:5244",
-    "description": "多网盘聚合与本地文件在线音视频预览",
+    "description": "网页浏览本地文件与挂载的网盘",
     "enabled": true
   },
   {
     "id": "webdav",
-    "name": "WebDAV 挂载服务",
+    "name": "WebDAV 挂载",
     "builtin": true,
     "process": "droid.alistlite",
     "port": 5244,
     "detect": "PORT",
     "web": true,
     "web_url": "http://{ip}:5244/dav",
-    "description": "Mac 访达 / Win 磁盘映射 / 电视 4K 播放协议",
+    "description": "供电脑磁盘映射或播放器直接挂载访问",
     "enabled": true
   },
   {
     "id": "ftp",
-    "name": "原生安全 FTP",
+    "name": "FTP 文件传输",
     "builtin": true,
     "process": "nas_server",
     "port": 2121,
     "detect": "PROCESS_OR_PORT",
     "web": false,
     "web_url": "ftp://{ip}:2121",
-    "description": "24/7 局域网高速免密文件传输与全盘读写",
-    "enabled": true
-  },
-  {
-    "id": "smb",
-    "name": "Samba / SMB 共享",
-    "builtin": true,
-    "process": "smbd0",
-    "port": 445,
-    "detect": "PORT",
-    "web": false,
-    "web_url": "\\{ip}\PocketNAS",
-    "description": "Windows 网络邻居与通用局域网 SMB 共享",
+    "description": "局域网高速读写手机内部存储文件",
     "enabled": true
   },
   {
     "id": "fsend",
-    "name": "文件闪传 · FastSend",
+    "name": "文件闪传",
     "builtin": true,
     "process": "fsend",
     "port": 2333,
     "detect": "PORT",
     "web": true,
     "web_url": "http://{ip}:2333",
-    "description": "局域网极速相册与视频互传 (需 App 常驻)",
+    "description": "浏览器分类查看手机相册与互传文件",
+    "enabled": true
+  },
+  {
+    "id": "smb",
+    "name": "SMB 局域网共享",
+    "builtin": true,
+    "process": "smbd0",
+    "port": 445,
+    "detect": "PORT",
+    "web": false,
+    "web_url": "\\\\{ip}\\PocketNAS",
+    "description": "Windows 网络邻居与局域网共享目录",
     "enabled": true
   }
 ]

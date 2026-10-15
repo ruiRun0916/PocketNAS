@@ -1,6 +1,6 @@
 id=pocket_nas
 name=口袋 NAS · PocketNAS Pro
-version=v3.3.6
-versionCode=336
+version=v3.4.1
+versionCode=341
 author=ruiRun0916
-description=Android 通用硬件识别与低功耗 NAS 平台：移动端全新 2x4 双行紧凑触控导航栏（全景看板/存储空间/设备连接/NAS服务/文件管理/文件上传/测速/Tailscale 免滑动全直达），首页新增设备连接快捷磁贴，Tailscale 远程穿透互联，全端配置持久化，极低功耗纯Go单进程守护，24/7 原生安全 FTP (2121) 与 WebDAV (5244)。
+description=Android 低功耗 NAS 平台：内置星空组网 (StarVPN) 与 Tailscale 远程互联，配备概览 / AList / 文件闪传 / 远程互联 / 设置五栏现代界面，支持 WebDAV (5244)、FTP (2121)、存储分类柱状图与电池续航估算。

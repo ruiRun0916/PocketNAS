@@ -1,6 +1,6 @@
 id=pocket_nas
-name=口袋 NAS · PocketNAS Pro
-version=v3.4.1
-versionCode=341
+name=口袋 NAS · PocketNAS Pro (Rust)
+version=v4.0.0
+versionCode=400
 author=ruiRun0916
-description=Android 低功耗 NAS 平台：内置星空组网 (StarVPN) 与 Tailscale 远程互联，配备概览 / AList / 文件闪传 / 远程互联 / 设置五栏现代界面，支持 WebDAV (5244)、FTP (2121)、存储分类柱状图与电池续航估算。
+description=Rust 零 GC 极简低功耗 Android NAS 平台：内置自适应休眠遥测、安全异步 FTP (2121)、星空组网 (StarVPN) 与 Tailscale 远程互联，前端资产单二进制内嵌，熄屏待机近乎零开销。

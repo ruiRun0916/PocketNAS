@@ -1,36 +1,34 @@
-# 📦 PocketNAS Pro v3.4.1 Release Notes
+# 📦 PocketNAS Pro v4.0.0 Release Notes (Rust Zero-GC Edition)
 
-> **版本**：`v3.4.1` (versionCode: `341`)  
-> **适用平台**：Android 9+ (KernelSU / Magisk / APatch)  
-> **核心架构**：Linux ARM64 Go 原生静态单二进制（0-Fork / 零磁盘 I/O / 待机约 0.3W）
-
----
-
-### ⚡ 1. 导航栏升级为「概览 / AList / 文件闪传 / 远程互联 / 设置」五栏布局
-* **AList 与文件闪传独立成栏**：
-  * 将「AList」直接置于原「文件」位置，并在其右侧新增独立的 **「文件闪传」** 导航栏，内置 **[文件闪传官网 (xiaolifaa.com)](https://www.xiaolifaa.com/)** 入口。
-* **修正文件闪传协议与复制地址**：
-  * 明确文件闪传为 HTTP 网页传输服务（格式：`http://[IP]:2333`，如 `http://10.120.181.238:2333`，无多余后缀），将按钮统一修正为 **「复制闪传地址」**，不再与 FTP 混淆。
+> **版本**：`v4.0.0` (versionCode: `400`)  
+> **适用平台**：Android 9+ / API 28+ (KernelSU / Magisk / APatch)  
+> **核心架构**：Rust 2024 零 GC 异步单二进制 · 前端资产编译内嵌 · 自适应深度休眠采集
 
 ---
 
-### 🔋 2. 修复电池实际容量显示并新增「预计剩余: ≈ 小时 分」
-* **修复 Go 核心初始化与字段映射**：
-  * 在 `server/main.go` 启动流程中初始化 `GlobalBatteryProvider.Init()`，并完善 `battery_provider.go` 节点探测与兜底计算。
-  * 供电卡片直观展示 **实际容量 (`Wh / mAh`)**、**设计容量 (`Wh / mAh`)** 以及实时 **「预计剩余: ≈ X小时 Y分」** 续航估算。
+### 🦀 1. 后端全面使用 Rust 重写（极致轻量与高性能）
+* **零 GC 异步核心 (`tokio` + `axum 0.8`)**：
+  * 移除原 Go 运行时与 GC 开销，采用 `opt-level = "z"` + `LTO = "fat"` + `strip` 极致体积编译，单二进制集成 HTTP 控制台、硬件遥测、服务监控、存储扫描与安全 FTP。
+* **自适应低功耗遥测引擎 (Adaptive Eco Polling)**：
+  * 浏览器活跃查看时按 2 秒实时采样；无前端访问超过 30 秒自动切入 **Deep Eco Sleep（60 秒深度休眠）**，收到新请求瞬间通过 `Notify` 唤醒，熄屏待机几乎零 CPU 唤醒。
+  * 启动时单次探测并缓存 `thermal_zone` 与 `power_supply` sysfs 路径，彻底消除周期性无效文件遍历。
+* **零堆分配静态 SoC 数据库**：
+  * 完整保留 90 款多厂商 SoC 规格与 31 项 ARM MIDR 核心解码表，全部编译进 `.rodata` 只读数据段，零启动分配开销。
 
 ---
 
-### 📊 3. 修复存储分类百分比统计并新增可视化柱状图
-* **修复 0% 显示问题**：
-  * 对齐前端与 Go 后端 `storage_scanner.go` 的 `id`、`percent`（占总容量比）与 `used_percent`（占已用空间比）字段，将首次扫描延迟缩短至 0.5 秒。
-* **新增 8 列存储空间分类柱状图**：
-  * 在概览页直观展示视频、图片、应用、文档、音频、压缩包、安装包、其他 8 大类文件的占比柱状图与具体容量。
+### 🐛 2. 彻底修复 v3.4.1 遗留缺陷
+* **修复 CPU 核心簇详情不显示问题**：统一后端 `DetectedCluster` 的 `role`、`microarch`、`max_freq_ghz`、`usage_percent` 字段与前端渲染契约。
+* **修复 VPN / 组网流量重复计算问题**：物理网卡 (`wlan0`/`eth0`) 与虚拟隧道网卡 (`starvpn`/`tun`/`tailscale`) 分离采集，不再出现网速与累计流量翻倍。
+* **加固异步 FTP 服务**：
+  * 被动模式 (`PASV`/`EPSV`) 绑定固定端口池 `20000-20050`，与 `service.sh` iptables 规则严格一致；
+  * 补齐 `REST` 断点续传指令与可选账号密码认证 (`ftp_auth`)；
+  * 会话结束通过 RAII 自动回收监听句柄，杜绝文件描述符泄漏。
+* **真实传感器汇报**：真实读取 SELinux 状态、CPU Governor、默认网关与 MTU；无电池传感器时如实显示 `--`，不再伪造假容量/假功耗数据。
 
 ---
 
-### 🧹 4. 界面文案自然化与 SMB 默认隐藏
-* **去除生硬营销词汇**：
-  * 将“复制 4K WebDAV”、“4K 原画免解压”等刻意表述精简为自然的 **「复制 WebDAV 地址」**、**「复制闪传地址」**、**「复制 FTP 地址」**。
-* **SMB 默认全局隐藏，按需开启**：
-  * 默认在概览、远程互联及服务列表中隐藏 SMB 共享，并在「设置」页新增 **「显示 SMB (Samba) 共享服务」** 开关，需要时可随时勾选开启。
+### 🎨 3. 前端模块化重构与单二进制内嵌
+* **前端资产编译内嵌 (`rust-embed`)**：消除原 `web/` 与 `server/web/` 双份拷贝，运行期零磁盘 I/O（同时支持 `--web-dir` 热覆盖调试）。
+* **零构建 ES Modules 拆分**：将原 1,277 行单文件 `app.js` 拆分为 `main.js`、`state.js`、`render.js`、`charts.js`、`speedtest.js`、`utils.js`。
+* **离线极速与安全加固**：移除外部 Google Fonts CDN 依赖，局域网离线秒开；全面采用 `escapeHtml` + 事件委托，消除 XSS 隐患；远程互联卡片加入脏检查，解决 2 秒轮询重绘闪烁问题。

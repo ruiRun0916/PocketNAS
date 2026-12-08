@@ -1,0 +1,388 @@
+use crate::config::{Config, UiConfig, save_config_atomic};
+use crate::hardware::StaticHardwareInfo;
+use crate::services::{ServiceDefinition, ServiceMonitor};
+use crate::storage::StorageScanner;
+use crate::telemetry::{self, TelemetryEngine};
+use axum::body::Body;
+use axum::extract::{Query, State};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use bytes::Bytes;
+use futures_core::Stream;
+use rust_embed::Embed;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::RwLock;
+
+#[derive(Embed)]
+#[folder = "../web"]
+struct EmbeddedWebAssets;
+
+pub struct AppState {
+    pub hardware: Arc<StaticHardwareInfo>,
+    pub config: Arc<RwLock<Config>>,
+    pub config_path: PathBuf,
+    pub telemetry: Arc<TelemetryEngine>,
+    pub storage: Arc<StorageScanner>,
+    pub services: Arc<ServiceMonitor>,
+    pub external_web_dir: Option<PathBuf>,
+    pub speedtest_busy: Arc<AtomicBool>,
+}
+
+struct SpeedtestSlotGuard {
+    flag: Arc<AtomicBool>,
+}
+
+impl Drop for SpeedtestSlotGuard {
+    fn drop(&mut self) {
+        self.flag.store(false, Ordering::Release);
+    }
+}
+
+struct ZeroCopyChunkStream {
+    remaining: usize,
+    chunk: Bytes,
+    _guard: SpeedtestSlotGuard,
+}
+
+impl Stream for ZeroCopyChunkStream {
+    type Item = Result<Bytes, std::io::Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        if self.remaining == 0 {
+            return Poll::Ready(None);
+        }
+        let n = self.remaining.min(self.chunk.len());
+        self.remaining -= n;
+        Poll::Ready(Some(Ok(self.chunk.slice(0..n))))
+    }
+}
+
+pub fn build_router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/api/status", get(api_status))
+        .route("/api/hardware", get(api_hardware))
+        .route("/api/storage/categories", get(api_storage_categories))
+        .route("/api/storage/rescan", post(api_storage_rescan))
+        .route("/api/config", get(api_get_config).put(api_save_config).post(api_save_config))
+        .route(
+            "/api/services",
+            get(api_get_services)
+                .post(api_add_service)
+                .put(api_update_service)
+                .delete(api_delete_service),
+        )
+        .route("/api/ping", get(api_ping))
+        .route("/api/speedtest/download", get(api_speedtest_download))
+        .route("/api/speedtest/upload", post(api_speedtest_upload))
+        .fallback(serve_web_asset)
+        .with_state(state)
+}
+
+fn no_cache_json(status: StatusCode, body: String) -> Response {
+    let mut resp = (status, body).into_response();
+    let h = resp.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-cache, must-revalidate, max-age=0"),
+    );
+    resp
+}
+
+async fn api_status(State(state): State<Arc<AppState>>) -> Response {
+    let snap = state.telemetry.get_snapshot().await;
+    match serde_json::to_string(&snap) {
+        Ok(json) => no_cache_json(StatusCode::OK, json),
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        ),
+    }
+}
+
+async fn api_hardware(State(state): State<Arc<AppState>>) -> Response {
+    match serde_json::to_string(&*state.hardware) {
+        Ok(json) => no_cache_json(StatusCode::OK, json),
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        ),
+    }
+}
+
+async fn api_storage_categories(State(state): State<Arc<AppState>>) -> Response {
+    let snap = state.storage.get_snapshot().await;
+    match serde_json::to_string(&snap) {
+        Ok(json) => no_cache_json(StatusCode::OK, json),
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        ),
+    }
+}
+
+async fn api_storage_rescan(State(state): State<Arc<AppState>>) -> Response {
+    if state.storage.trigger_scan_async() {
+        no_cache_json(
+            StatusCode::OK,
+            r#"{"status":"ok","message":"已触发后台存储扫描"}"#.into(),
+        )
+    } else {
+        no_cache_json(
+            StatusCode::OK,
+            r#"{"status":"busy","message":"扫描任务已在运行中"}"#.into(),
+        )
+    }
+}
+
+async fn api_get_config(State(state): State<Arc<AppState>>) -> Response {
+    let cfg = state.config.read().await.clone();
+    match serde_json::to_string(&cfg) {
+        Ok(json) => no_cache_json(StatusCode::OK, json),
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct SaveConfigReq {
+    ui: UiConfig,
+}
+
+async fn api_save_config(
+    State(state): State<Arc<AppState>>,
+    Json(mut req): Json<SaveConfigReq>,
+) -> Response {
+    if !req.ui.remote_access.tailscale.ip.is_empty() {
+        req.ui.tailscale.ip = req.ui.remote_access.tailscale.ip.clone();
+    } else if !req.ui.tailscale.ip.is_empty() {
+        req.ui.remote_access.tailscale.ip = req.ui.tailscale.ip.clone();
+    }
+
+    let mut cfg = state.config.write().await;
+    cfg.ui = req.ui;
+    if let Err(e) = save_config_atomic(&cfg, &state.config_path) {
+        return no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        );
+    }
+    no_cache_json(
+        StatusCode::OK,
+        r#"{"status":"ok","message":"配置已保存并持久化"}"#.into(),
+    )
+}
+
+async fn api_get_services(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let (lan_ip, _, _) = telemetry::detect_interfaces();
+    if let Some(id) = params.get("id") {
+        if let Some(detail) = state.services.get_detail(id, &lan_ip).await {
+            return no_cache_json(
+                StatusCode::OK,
+                serde_json::to_string(&detail).unwrap_or_default(),
+            );
+        }
+        return no_cache_json(StatusCode::NOT_FOUND, r#"{"error":"service not found"}"#.into());
+    }
+    let list = state.services.get_snapshots(&lan_ip).await;
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()),
+    )
+}
+
+async fn api_add_service(
+    State(state): State<Arc<AppState>>,
+    Json(def): Json<ServiceDefinition>,
+) -> Response {
+    match state.services.add_custom(def).await {
+        Ok(()) => no_cache_json(StatusCode::OK, r#"{"status":"ok"}"#.into()),
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e}).to_string(),
+        ),
+    }
+}
+
+async fn api_update_service(
+    State(state): State<Arc<AppState>>,
+    Json(def): Json<ServiceDefinition>,
+) -> Response {
+    match state.services.update_custom(def).await {
+        Ok(()) => no_cache_json(StatusCode::OK, r#"{"status":"ok"}"#.into()),
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e}).to_string(),
+        ),
+    }
+}
+
+async fn api_delete_service(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let Some(id) = params.get("id") else {
+        return no_cache_json(StatusCode::BAD_REQUEST, r#"{"error":"missing id"}"#.into());
+    };
+    match state.services.delete_custom(id).await {
+        Ok(()) => no_cache_json(StatusCode::OK, r#"{"status":"ok"}"#.into()),
+        Err(e) => no_cache_json(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"error": e}).to_string(),
+        ),
+    }
+}
+
+async fn api_ping() -> Response {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    no_cache_json(StatusCode::OK, format!(r#"{{"pong":true,"time":{ms}}}"#))
+}
+
+async fn api_speedtest_download(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    if state
+        .speedtest_busy
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return no_cache_json(
+            StatusCode::TOO_MANY_REQUESTS,
+            r#"{"status":"busy","message":"已有测速任务正在运行，请稍候"}"#.into(),
+        );
+    }
+    let guard = SpeedtestSlotGuard {
+        flag: Arc::clone(&state.speedtest_busy),
+    };
+
+    let size_mb: usize = params
+        .get("size")
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&n| n > 0 && n <= 1000)
+        .unwrap_or(64);
+    let total_bytes = size_mb * 1024 * 1024;
+
+    let mut pattern = vec![0u8; 64 * 1024];
+    for (i, b) in pattern.iter_mut().enumerate() {
+        *b = (i % 256) as u8;
+    }
+    let stream = ZeroCopyChunkStream {
+        remaining: total_bytes,
+        chunk: Bytes::from(pattern),
+        _guard: guard,
+    };
+
+    let mut resp = Response::new(Body::from_stream(stream));
+    let h = resp.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-cache, must-revalidate, max-age=0"),
+    );
+    if let Ok(len_val) = HeaderValue::from_str(&total_bytes.to_string()) {
+        h.insert(header::CONTENT_LENGTH, len_val);
+    }
+    resp
+}
+
+async fn api_speedtest_upload(body: Body) -> Response {
+    let start = Instant::now();
+    let max_bytes: usize = 512 * 1024 * 1024;
+    let mut received: usize = 0;
+
+    let mut stream = body.into_data_stream();
+    while let Some(chunk_res) = futures_util_next(&mut stream).await {
+        match chunk_res {
+            Ok(bytes) => {
+                received = received.saturating_add(bytes.len());
+                if received >= max_bytes {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let ms = start.elapsed().as_millis();
+    no_cache_json(
+        StatusCode::OK,
+        format!(r#"{{"status":"ok","received_bytes":{received},"duration_ms":{ms}}}"#),
+    )
+}
+
+async fn futures_util_next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
+    std::future::poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await
+}
+
+fn mime_for_path(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "application/javascript; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    }
+}
+
+async fn serve_web_asset(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
+    let raw = uri.path().trim_start_matches('/');
+    let rel = if raw.is_empty() { "index.html" } else { raw };
+
+    // Prevent directory traversal on external override
+    if rel.contains("..") {
+        return (StatusCode::BAD_REQUEST, "Invalid path").into_response();
+    }
+
+    // 1. Optional external web/ directory hot-override (for live development)
+    if let Some(ref ext_dir) = state.external_web_dir {
+        let candidate = ext_dir.join(rel);
+        if candidate.is_file() {
+            if let Ok(bytes) = tokio::fs::read(&candidate).await {
+                let mut resp = (StatusCode::OK, bytes).into_response();
+                let h = resp.headers_mut();
+                h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime_for_path(rel)));
+                h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+                return resp;
+            }
+        }
+    }
+
+    // 2. Zero-disk-I/O embedded assets compiled into binary
+    if let Some(file) = EmbeddedWebAssets::get(rel) {
+        let mut resp = (StatusCode::OK, file.data.into_owned()).into_response();
+        let h = resp.headers_mut();
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime_for_path(rel)));
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        return resp;
+    }
+
+    (StatusCode::NOT_FOUND, "404 Not Found").into_response()
+}

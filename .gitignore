@@ -1,0 +1,20 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Rust build artifacts
+/server/target/
+/server/Cargo.lock
+
+# Runtime artifacts
+/data/
+/logs/
+*.tmp
+*.pid
+*.log
+
+# Release packages (generated via `make package`)
+*.zip

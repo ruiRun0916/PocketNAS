@@ -1,8 +1,15 @@
 {
   "app_name": "PocketNAS Pro",
-  "version": "v3.4.1",
+  "version": "v4.0.0",
   "port": 8080,
   "ftp_port": 2121,
+  "ftp_pasv_min": 20000,
+  "ftp_pasv_max": 20050,
+  "ftp_auth": {
+    "enabled": false,
+    "username": "pocketnas",
+    "password": ""
+  },
   "refresh_seconds": 2,
   "storage_path": "/data/media/0",
   "network_interface": "wlan0",

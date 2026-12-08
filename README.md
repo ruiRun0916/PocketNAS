@@ -1,7 +1,7 @@
 # 口袋 NAS · PocketNAS Pro
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v4.0.0-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Release-v4.1.0-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/Architecture-ARM64%20Zero--GC-green?style=flat-square" alt="Architecture" />
   <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20Magisk%20%7C%20APatch-blueviolet?style=flat-square" alt="Root" />
@@ -44,9 +44,14 @@ PocketNAS Pro 定位为轻量级 NAS 控制中枢与原生 FTP/监控守护核�
 * 内置 90 款多厂商 SoC（高通骁龙、联发科天玑、Google Tensor、三星 Exynos、紫光展锐、瑞芯微）规格与 31 项 ARM MIDR 核心解码表，全部存放于只读 `.rodata` 段（零堆分配）。
 * 结合 `/proc/cpuinfo` 与 `/sys/devices/system/cpu/` 动态识别大/中/小核拓扑簇、主频与各核组实时负载。
 
-### 4. 🔒 加固异步原生 FTP 服务 (`:2121`)
-* 固定被动模式端口池（`20000-20050`），与 `service.sh` 防火墙放行规则严格对齐，彻底解决跨网段/防火墙下被动连接超时问题。
-* 完整支持 `REST` 断点续传、`safe_resolve_path` 软链接防逃逸与目录穿越保护，支持在 `config/config.json` 中按需开启 `ftp_auth` 账号密码认证。
+### 4. 🔒 加固异步原生 FTP 服务 (`:2121`) 与控制台访问锁
+* **Web 可视化认证热更新**：在控制台「设置」页一键开关 FTP 账号密码认证与 **只读模式**，保存后立即热生效（免重启），配置接口全程脱敏不回传明文密码。
+* **安全防误删与可控被动端口**：`RMD` 严格限制仅删除空目录（杜绝递归误删整盘）；被动端口固定在 `20000-20050`，与 `service.sh` iptables 规则严格一致；完整支持 `REST` 断点续传与软链接逃逸防护。
+* **控制台可选访问密码**：支持一键为 Web 面板开启密码锁，防止局域网/组网他人误操作。
+
+### 5. 🔋 手机 NAS 专属：智能防鼓包充电保护 & 工业级极简 UI
+* **智能充电阈值守护**：针对 24/7 插电闲置手机，自动探测内核充电控制节点（`charging_enabled` / `input_suspend` / `store_mode`），按自定义阈值（如 80% 停充 / 50% 恢复）保护电池健康。
+* **工业级极简控制台 UI**：参考 [Beszel](https://github.com/henrygd/beszel)、[Cockpit](https://github.com/cockpit-project/cockpit) 与 [Komodo](https://github.com/moghtech/komodo) 的设计语言，采用中性 Zinc 灰黑/白极简配色、`1px` 细线布局与等宽数字，内置局域网剪贴板与在线运行日志。
 
 ---
 
@@ -92,7 +97,7 @@ PocketNAS Pro 定位为轻量级 NAS 控制中枢与原生 FTP/监控守护核�
 ## 📥 安装与使用指南
 
 ### 1. 刷入模块
-1. 下载最新的 `PocketNAS-Pro-v4.0.0.zip` 安装包；
+1. 下载最新的 `PocketNAS-Pro-v4.1.0.zip` 安装包；
 2. 在 **KernelSU / Magisk / APatch** 管理器中刷入模块并重启手机。
 
 ### 2. 快速进入控制台

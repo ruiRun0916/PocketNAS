@@ -1,34 +1,31 @@
-# 📦 PocketNAS Pro v4.0.0 Release Notes (Rust Zero-GC Edition)
+# 📦 PocketNAS Pro v4.1.0 Release Notes
 
-> **版本**：`v4.0.0` (versionCode: `400`)  
+> **版本**：`v4.1.0` (versionCode: `410`)  
 > **适用平台**：Android 9+ / API 28+ (KernelSU / Magisk / APatch)  
-> **核心架构**：Rust 2024 零 GC 异步单二进制 · 前端资产编译内嵌 · 自适应深度休眠采集
+> **核心架构**：Rust 2024 零 GC 异步单二进制 · 工业级极简控制台 UI · 完整安全加固
 
 ---
 
-### 🦀 1. 后端全面使用 Rust 重写（极致轻量与高性能）
-* **零 GC 异步核心 (`tokio` + `axum 0.8`)**：
-  * 移除原 Go 运行时与 GC 开销，采用 `opt-level = "z"` + `LTO = "fat"` + `strip` 极致体积编译，单二进制集成 HTTP 控制台、硬件遥测、服务监控、存储扫描与安全 FTP。
-* **自适应低功耗遥测引擎 (Adaptive Eco Polling)**：
-  * 浏览器活跃查看时按 2 秒实时采样；无前端访问超过 30 秒自动切入 **Deep Eco Sleep（60 秒深度休眠）**，收到新请求瞬间通过 `Notify` 唤醒，熄屏待机几乎零 CPU 唤醒。
-  * 启动时单次探测并缓存 `thermal_zone` 与 `power_supply` sysfs 路径，彻底消除周期性无效文件遍历。
-* **零堆分配静态 SoC 数据库**：
-  * 完整保留 90 款多厂商 SoC 规格与 31 项 ARM MIDR 核心解码表，全部编译进 `.rodata` 只读数据段，零启动分配开销。
+### 🎨 1. 全新工业级极简 UI 重构（参考 Beszel / Cockpit / Komodo）
+* **彻底去除「AI 模板感」**：
+  * 全面替换为 **Zinc 中性灰黑白体系**（深色 `#09090b / #111113` · 浅色 `#f8f8f9 / #ffffff`）与 `1px` 精细分割线，取消紫色渐变、发光胶囊与满屏 Emoji 标题；
+  * 统一使用 1.5px 线框 SVG 图标、等宽对齐数字（`tabular-nums`）与高信息密度表格；
+  * 桌面端采用专业 **224px 左侧导航栏**，移动端自动切换为紧凑底栏。
+* **精简冗余交互**：移除兼容性差的 AList / 文件闪传 iframe 内嵌功能与重复的存储明细区块，界面聚焦高效运维。
 
 ---
 
-### 🐛 2. 彻底修复 v3.4.1 遗留缺陷
-* **修复 CPU 核心簇详情不显示问题**：统一后端 `DetectedCluster` 的 `role`、`microarch`、`max_freq_ghz`、`usage_percent` 字段与前端渲染契约。
-* **修复 VPN / 组网流量重复计算问题**：物理网卡 (`wlan0`/`eth0`) 与虚拟隧道网卡 (`starvpn`/`tun`/`tailscale`) 分离采集，不再出现网速与累计流量翻倍。
-* **加固异步 FTP 服务**：
-  * 被动模式 (`PASV`/`EPSV`) 绑定固定端口池 `20000-20050`，与 `service.sh` iptables 规则严格一致；
-  * 补齐 `REST` 断点续传指令与可选账号密码认证 (`ftp_auth`)；
-  * 会话结束通过 RAII 自动回收监听句柄，杜绝文件描述符泄漏。
-* **真实传感器汇报**：真实读取 SELinux 状态、CPU Governor、默认网关与 MTU；无电池传感器时如实显示 `--`，不再伪造假容量/假功耗数据。
+### 🔒 2. FTP 全面安全加固 + Web 控制台可选密码锁
+* **FTP 账号密码 Web 配置与即时热更新**：
+  * 在「设置」页直接开关 FTP 认证、设置用户名/密码与 **只读模式（禁止上传/删除/重命名）**，保存后**立即热生效，无需重启**；
+  * `/api/config` 返回自动脱敏（仅返回 `password_set`，绝不回传明文密码）。
+* **加固 `RMD` 命令**：按 RFC 959 规范改为 `remove_dir`（仅允许删除空目录），彻底杜绝异地组网暴露下误删/清空整盘的风险。
+* **Web 控制台访问密码保护**：可在「设置」页一键开启 `:8080` 控制台登录锁（HttpOnly Cookie 会话校验）。
 
 ---
 
-### 🎨 3. 前端模块化重构与单二进制内嵌
-* **前端资产编译内嵌 (`rust-embed`)**：消除原 `web/` 与 `server/web/` 双份拷贝，运行期零磁盘 I/O（同时支持 `--web-dir` 热覆盖调试）。
-* **零构建 ES Modules 拆分**：将原 1,277 行单文件 `app.js` 拆分为 `main.js`、`state.js`、`render.js`、`charts.js`、`speedtest.js`、`utils.js`。
-* **离线极速与安全加固**：移除外部 Google Fonts CDN 依赖，局域网离线秒开；全面采用 `escapeHtml` + 事件委托，消除 XSS 隐患；远程互联卡片加入脏检查，解决 2 秒轮询重绘闪烁问题。
+### 🔋 3. 手机 NAS 王牌刚需：智能充电保护 + 在线日志 + 局域网剪贴板
+* **智能防鼓包充电保护 (`ChargeLimiter`)**：
+  * 自动探测 Android 内核充电控制节点（`charging_enabled` / `input_suspend` / `store_mode` 等），支持自定义停充与复充电量阈值（如 80% 停充、50% 恢复）。
+* **系统与日志页**：网页直接查看 `logs/service.log` 最近 120 行日志、一键重启守护进程或远程重启设备（带二次确认）。
+* **局域网文本互传（剪贴板）**：纯内存轻量中转，手机与电脑免装 App 秒级同步链接与文本。

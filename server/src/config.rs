@@ -22,8 +22,6 @@ pub struct TailscaleConfig {
     pub ip: String,
     #[serde(default)]
     pub magic_dns: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub custom_links: Vec<CustomLink>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,23 +71,6 @@ impl Default for RemoteAccessConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NavigationConfig {
-    #[serde(default = "default_nav_order")]
-    pub order: Vec<String>,
-    #[serde(default = "default_nav_visible")]
-    pub visible: HashMap<String, bool>,
-}
-
-impl Default for NavigationConfig {
-    fn default() -> Self {
-        Self {
-            order: default_nav_order(),
-            visible: default_nav_visible(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServicesUiConfig {
     #[serde(default = "default_services_order")]
     pub order: Vec<String>,
@@ -106,45 +87,22 @@ impl Default for ServicesUiConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct EmbeddingConfig {
-    #[serde(default)]
-    pub alist: bool,
-    #[serde(default)]
-    pub fsend: bool,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiConfig {
     #[serde(default = "default_theme")]
     pub theme: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub font_scale: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub motion: String,
-    #[serde(default)]
-    pub navigation: NavigationConfig,
     #[serde(default)]
     pub services: ServicesUiConfig,
     #[serde(default)]
-    pub embedding: EmbeddingConfig,
-    #[serde(default)]
     pub remote_access: RemoteAccessConfig,
-    #[serde(default)]
-    pub tailscale: TailscaleConfig,
 }
 
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
             theme: default_theme(),
-            font_scale: "standard".to_string(),
-            motion: "light".to_string(),
-            navigation: NavigationConfig::default(),
             services: ServicesUiConfig::default(),
-            embedding: EmbeddingConfig::default(),
             remote_access: RemoteAccessConfig::default(),
-            tailscale: TailscaleConfig::default(),
         }
     }
 }
@@ -157,6 +115,8 @@ pub struct FtpAuthConfig {
     pub username: String,
     #[serde(default)]
     pub password: String,
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 impl Default for FtpAuthConfig {
@@ -165,8 +125,37 @@ impl Default for FtpAuthConfig {
             enabled: false,
             username: default_ftp_user(),
             password: String::new(),
+            read_only: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChargeLimitConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_stop_pct")]
+    pub stop_percent: u8,
+    #[serde(default = "default_resume_pct")]
+    pub resume_percent: u8,
+}
+
+impl Default for ChargeLimitConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            stop_percent: default_stop_pct(),
+            resume_percent: default_resume_pct(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WebAuthConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub password: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -185,6 +174,10 @@ pub struct Config {
     pub ftp_pasv_max: u16,
     #[serde(default)]
     pub ftp_auth: FtpAuthConfig,
+    #[serde(default)]
+    pub charge_limit: ChargeLimitConfig,
+    #[serde(default)]
+    pub web_auth: WebAuthConfig,
     #[serde(default = "default_refresh")]
     pub refresh_seconds: u64,
     #[serde(default = "default_storage_path")]
@@ -207,11 +200,75 @@ impl Default for Config {
             ftp_pasv_min: default_ftp_pasv_min(),
             ftp_pasv_max: default_ftp_pasv_max(),
             ftp_auth: FtpAuthConfig::default(),
+            charge_limit: ChargeLimitConfig::default(),
+            web_auth: WebAuthConfig::default(),
             refresh_seconds: default_refresh(),
             storage_path: default_storage_path(),
             network_interface: default_iface(),
             alist_port: default_alist_port(),
             ui: UiConfig::default(),
+        }
+    }
+}
+
+/// Sanitized config view returned by GET /api/config (never exposes plaintext passwords).
+#[derive(Debug, Clone, Serialize)]
+pub struct PublicFtpAuth {
+    pub enabled: bool,
+    pub username: String,
+    pub password_set: bool,
+    pub read_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PublicWebAuth {
+    pub enabled: bool,
+    pub password_set: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PublicConfig {
+    pub app_name: String,
+    pub version: String,
+    pub port: u16,
+    pub ftp_port: u16,
+    pub ftp_pasv_min: u16,
+    pub ftp_pasv_max: u16,
+    pub ftp_auth: PublicFtpAuth,
+    pub charge_limit: ChargeLimitConfig,
+    pub web_auth: PublicWebAuth,
+    pub refresh_seconds: u64,
+    pub storage_path: String,
+    pub network_interface: String,
+    pub alist_port: u16,
+    pub ui: UiConfig,
+}
+
+impl Config {
+    pub fn to_public(&self) -> PublicConfig {
+        PublicConfig {
+            app_name: self.app_name.clone(),
+            version: self.version.clone(),
+            port: self.port,
+            ftp_port: self.ftp_port,
+            ftp_pasv_min: self.ftp_pasv_min,
+            ftp_pasv_max: self.ftp_pasv_max,
+            ftp_auth: PublicFtpAuth {
+                enabled: self.ftp_auth.enabled,
+                username: self.ftp_auth.username.clone(),
+                password_set: !self.ftp_auth.password.is_empty(),
+                read_only: self.ftp_auth.read_only,
+            },
+            charge_limit: self.charge_limit.clone(),
+            web_auth: PublicWebAuth {
+                enabled: self.web_auth.enabled,
+                password_set: !self.web_auth.password.is_empty(),
+            },
+            refresh_seconds: self.refresh_seconds,
+            storage_path: self.storage_path.clone(),
+            network_interface: self.network_interface.clone(),
+            alist_port: self.alist_port,
+            ui: self.ui.clone(),
         }
     }
 }
@@ -246,6 +303,12 @@ fn default_ftp_pasv_max() -> u16 {
 fn default_ftp_user() -> String {
     "pocketnas".to_string()
 }
+fn default_stop_pct() -> u8 {
+    80
+}
+fn default_resume_pct() -> u8 {
+    50
+}
 fn default_refresh() -> u64 {
     2
 }
@@ -257,23 +320,6 @@ fn default_iface() -> String {
 }
 fn default_alist_port() -> u16 {
     5244
-}
-
-fn default_nav_order() -> Vec<String> {
-    ["overview", "alist", "fsend", "remote", "settings"]
-        .into_iter()
-        .map(String::from)
-        .collect()
-}
-
-fn default_nav_visible() -> HashMap<String, bool> {
-    HashMap::from([
-        ("overview".to_string(), true),
-        ("alist".to_string(), true),
-        ("fsend".to_string(), true),
-        ("remote".to_string(), true),
-        ("settings".to_string(), true),
-    ])
 }
 
 fn default_services_order() -> Vec<String> {
@@ -299,21 +345,21 @@ pub fn default_custom_links() -> Vec<CustomLink> {
             id: "link_star_webdav".into(),
             name: "远程 WebDAV 挂载".into(),
             url: "http://{remote_ip}:5244/dav".into(),
-            icon: "📁".into(),
+            icon: "folder".into(),
             desc: "异地挂载网盘与播放媒体文件".into(),
         },
         CustomLink {
             id: "link_star_webui".into(),
             name: "远程 NAS 控制台".into(),
             url: "http://{remote_ip}:8080".into(),
-            icon: "🌐".into(),
+            icon: "globe".into(),
             desc: "异地查看设备状态与管理服务".into(),
         },
         CustomLink {
             id: "link_star_admin".into(),
             name: "星空组网管理后台".into(),
             url: "https://www.starvpn.cn/user/login.html".into(),
-            icon: "✨".into(),
+            icon: "network".into(),
             desc: "管理星空组网成员账号与虚拟网络".into(),
         },
     ]
@@ -364,21 +410,17 @@ fn normalize_config(cfg: &mut Config) {
         cfg.ftp_pasv_min = default_ftp_pasv_min();
         cfg.ftp_pasv_max = default_ftp_pasv_max();
     }
+    cfg.charge_limit.stop_percent = cfg.charge_limit.stop_percent.clamp(50, 95);
+    cfg.charge_limit.resume_percent = cfg
+        .charge_limit
+        .resume_percent
+        .clamp(20, cfg.charge_limit.stop_percent.saturating_sub(5));
+
     if cfg.ui.remote_access.active_provider.is_empty() {
         cfg.ui.remote_access.active_provider = default_provider();
     }
     if cfg.ui.remote_access.custom_links.is_empty() {
-        if !cfg.ui.tailscale.custom_links.is_empty() {
-            cfg.ui.remote_access.custom_links = cfg.ui.tailscale.custom_links.clone();
-        } else {
-            cfg.ui.remote_access.custom_links = default_custom_links();
-        }
-    }
-    if cfg.ui.remote_access.tailscale.ip.is_empty() && !cfg.ui.tailscale.ip.is_empty() {
-        cfg.ui.remote_access.tailscale.ip = cfg.ui.tailscale.ip.clone();
-    }
-    if cfg.ui.navigation.order.is_empty() {
-        cfg.ui.navigation = NavigationConfig::default();
+        cfg.ui.remote_access.custom_links = default_custom_links();
     }
     if cfg.ui.services.order.is_empty() {
         cfg.ui.services = ServicesUiConfig::default();
@@ -411,14 +453,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_config_is_valid() {
-        let cfg = Config::default();
-        assert_eq!(cfg.port, 8080);
-        assert_eq!(cfg.ftp_port, 2121);
-        assert_eq!(cfg.ftp_pasv_min, 20000);
-        assert_eq!(cfg.ftp_pasv_max, 20050);
-        assert_eq!(cfg.ui.services.visible.get("smb"), Some(&false));
-        assert_eq!(cfg.ui.navigation.order.len(), 5);
+    fn default_config_and_public_masking() {
+        let mut cfg = Config::default();
+        cfg.ftp_auth.enabled = true;
+        cfg.ftp_auth.password = "supersecret".into();
+        cfg.web_auth.enabled = true;
+        cfg.web_auth.password = "123456".into();
+
+        let pub_cfg = cfg.to_public();
+        assert!(pub_cfg.ftp_auth.password_set);
+        assert!(pub_cfg.web_auth.password_set);
+        let json = serde_json::to_string(&pub_cfg).unwrap();
+        assert!(!json.contains("supersecret"));
+        assert!(!json.contains("123456"));
     }
 
     #[test]
@@ -426,14 +473,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pocketnas_cfg_test_{}", std::process::id()));
         let cfg_path = dir.join("config.json");
         let mut cfg = Config::default();
-        cfg.ui.services.visible.insert("smb".into(), true);
-        cfg.ui.remote_access.starvpn.ip = "192.168.188.9".into();
+        cfg.ftp_auth.read_only = true;
+        cfg.charge_limit.enabled = true;
+        cfg.charge_limit.stop_percent = 80;
+        cfg.charge_limit.resume_percent = 50;
 
         save_config_atomic(&cfg, &cfg_path).expect("save config");
         let (loaded, resolved) = load_config(&dir, Some(&cfg_path));
         assert!(resolved.is_some());
-        assert_eq!(loaded.ui.services.visible.get("smb"), Some(&true));
-        assert_eq!(loaded.ui.remote_access.starvpn.ip, "192.168.188.9");
+        assert!(loaded.ftp_auth.read_only);
+        assert!(loaded.charge_limit.enabled);
+        assert_eq!(loaded.charge_limit.stop_percent, 80);
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -1,4 +1,4 @@
-VERSION := v4.0.0
+VERSION := v4.1.0
 ANDROID_API := 28
 ANDROID_TARGET := aarch64-linux-android
 NDK_DIR ?= $(shell ls -d $(HOME)/Library/Android/sdk/ndk/* 2>/dev/null | tail -n 1)

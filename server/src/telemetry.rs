@@ -1,4 +1,5 @@
 use crate::battery::{BatteryHealthInfo, BatteryProvider};
+use crate::charge_limit::{ChargeLimitStatus, ChargeLimiter};
 use crate::config::Config;
 use crate::hardware::{self, DetectedCluster, StaticHardwareInfo};
 use crate::services::{ServiceMonitor, ServiceSnapshot};
@@ -107,6 +108,7 @@ pub struct StatusSnapshot {
     pub remote_access: RemoteAccessTelemetry,
     pub services: Vec<ServiceSnapshot>,
     pub battery: BatteryHealthInfo,
+    pub charge_limit: ChargeLimitStatus,
     pub time: String,
 }
 
@@ -122,6 +124,7 @@ impl TelemetryEngine {
         config: Arc<RwLock<Config>>,
         storage_scanner: Arc<StorageScanner>,
         service_monitor: Arc<ServiceMonitor>,
+        charge_limiter: Arc<ChargeLimiter>,
         mut battery: BatteryProvider,
         storage_path: PathBuf,
         refresh_seconds: u64,
@@ -203,6 +206,14 @@ impl TelemetryEngine {
             remote_access: RemoteAccessTelemetry::default(),
             services: Vec::new(),
             battery: BatteryHealthInfo::default(),
+            charge_limit: ChargeLimitStatus {
+                supported: false,
+                enabled: false,
+                stop_percent: 80,
+                resume_percent: 50,
+                control_node: "--".into(),
+                state: "disabled".into(),
+            },
             time: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         };
 
@@ -241,11 +252,7 @@ impl TelemetryEngine {
                     if remote.starvpn_ip.is_empty() && !cfg.ui.remote_access.starvpn.ip.trim().is_empty() {
                         remote.starvpn_ip = cfg.ui.remote_access.starvpn.ip.trim().to_string();
                     }
-                    let manual_ts = if !cfg.ui.remote_access.tailscale.ip.trim().is_empty() {
-                        cfg.ui.remote_access.tailscale.ip.trim()
-                    } else {
-                        cfg.ui.tailscale.ip.trim()
-                    };
+                    let manual_ts = cfg.ui.remote_access.tailscale.ip.trim();
                     if remote.tailscale_ip.is_empty() && !manual_ts.is_empty() {
                         remote.tailscale_ip = manual_ts.to_string();
                     }
@@ -290,6 +297,7 @@ impl TelemetryEngine {
                 }
                 let services_list = service_monitor.get_snapshots(&lan_ip).await;
                 let storage_cats = storage_scanner.get_snapshot().await;
+                let charge_status = charge_limiter.status().await;
 
                 let storage_basic = if tick % 10 == 0 {
                     storage::statfs_usage(&storage_path).map(|(total, used, free)| {
@@ -345,6 +353,7 @@ impl TelemetryEngine {
                     snap.remote_access = remote;
                     snap.services = services_list;
                     snap.storage_categories = storage_cats;
+                    snap.charge_limit = charge_status;
                     snap.time = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
                     if let Some((mem, (loadavg, tasks), uptime, gov)) = mem_uptime {

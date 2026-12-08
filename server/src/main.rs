@@ -1,5 +1,6 @@
 mod api;
 mod battery;
+mod charge_limit;
 mod config;
 mod ftp;
 mod hardware;
@@ -7,11 +8,13 @@ mod services;
 mod storage;
 mod telemetry;
 
-use api::AppState;
+use api::{AppState, ClipboardData};
 use battery::BatteryProvider;
+use charge_limit::ChargeLimiter;
 use config::{APP_VERSION, load_config};
 use ftp::FtpServerConfig;
 use services::ServiceMonitor;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -101,20 +104,16 @@ async fn main() {
         });
 
     let config_path = resolved_cfg_path.unwrap_or_else(|| config_dir.join("config.json"));
+    let module_root = config_dir
+        .parent()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| base_dir.clone());
+    let log_path = module_root.join("logs/service.log");
 
-    // Write PID file
-    let pid_dir = {
-        let d = base_dir.join("data");
-        if d.is_dir() {
-            d
-        } else {
-            base_dir.join("../data")
-        }
-    };
+    let pid_dir = module_root.join("data");
     let _ = std::fs::create_dir_all(&pid_dir);
     let _ = std::fs::write(pid_dir.join("pocket_nas.pid"), std::process::id().to_string());
 
-    // Single-pass startup hardware & battery probe (zero fork)
     let battery_provider = BatteryProvider::new();
     let hw_info = Arc::new(hardware::detect_hardware_info(
         battery_provider.design_capacity_mah(),
@@ -123,43 +122,48 @@ async fn main() {
     let storage_path = PathBuf::from(&cfg.storage_path);
     let storage_scanner = StorageScanner::new(storage_path.clone());
     let service_monitor = ServiceMonitor::new(&config_dir);
+    let charge_limiter = ChargeLimiter::start(cfg.charge_limit.clone());
 
     let port = cfg.port;
     let ftp_port = cfg.ftp_port;
     let ftp_pasv_min = cfg.ftp_pasv_min;
     let ftp_pasv_max = cfg.ftp_pasv_max;
-    let ftp_auth = cfg.ftp_auth.clone();
+    let ftp_auth_live = Arc::new(RwLock::new(cfg.ftp_auth.clone()));
     let refresh_seconds = cfg.refresh_seconds;
 
     let shared_config = Arc::new(RwLock::new(cfg));
 
-    // Start adaptive low-power telemetry collector
     let telemetry = TelemetryEngine::start(
         Arc::clone(&hw_info),
         Arc::clone(&shared_config),
         Arc::clone(&storage_scanner),
         Arc::clone(&service_monitor),
+        Arc::clone(&charge_limiter),
         battery_provider,
         storage_path.clone(),
         refresh_seconds,
     );
 
-    // Start hardened async FTP server
     ftp::spawn_ftp_server(FtpServerConfig {
         port: ftp_port,
         pasv_min: ftp_pasv_min,
         pasv_max: ftp_pasv_max,
         root_dir: storage_path.clone(),
-        auth: ftp_auth,
+        auth: Arc::clone(&ftp_auth_live),
     });
 
     let app_state = Arc::new(AppState {
         hardware: hw_info,
         config: shared_config,
         config_path: config_path.clone(),
+        log_path,
+        ftp_auth_live,
+        charge_limiter,
         telemetry,
         storage: storage_scanner,
         services: service_monitor,
+        clipboard: Arc::new(RwLock::new(ClipboardData::default())),
+        auth_tokens: Arc::new(RwLock::new(HashSet::new())),
         external_web_dir: cli.web_dir,
         speedtest_busy: Arc::new(AtomicBool::new(false)),
     });

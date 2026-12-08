@@ -1,6 +1,6 @@
 [package]
 name = "pocketnas"
-version = "4.0.0"
+version = "4.1.0"
 edition = "2024"
 authors = ["ruiRun0916"]
 description = "PocketNAS Pro — Ultra-low-power Rust Android NAS daemon, telemetry engine & hardened FTP server"

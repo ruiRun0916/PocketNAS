@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs::File;
 use tokio::io::{AsyncBufReadExt, AsyncSeekExt, AsyncWriteExt, BufReader, SeekFrom};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::RwLock;
 use tokio::time::timeout;
 
 #[derive(Clone)]
@@ -17,7 +19,7 @@ pub struct FtpServerConfig {
     pub pasv_min: u16,
     pub pasv_max: u16,
     pub root_dir: PathBuf,
-    pub auth: FtpAuthConfig,
+    pub auth: Arc<RwLock<FtpAuthConfig>>,
 }
 
 pub fn spawn_ftp_server(cfg: FtpServerConfig) {
@@ -38,13 +40,21 @@ pub fn spawn_ftp_server(cfg: FtpServerConfig) {
             match listener.accept().await {
                 Ok((stream, _peer)) => {
                     let root = clean_root.clone();
-                    let auth = cfg.auth.clone();
+                    let auth = Arc::clone(&cfg.auth);
                     let cursor = Arc::clone(&pasv_cursor);
                     let pasv_min = cfg.pasv_min;
                     let pasv_max = cfg.pasv_max;
                     tokio::spawn(async move {
-                        let mut session =
-                            FtpSession::new(stream, root, auth, pasv_min, pasv_max, cursor);
+                        let initial_auth = auth.read().await.clone();
+                        let mut session = FtpSession::new(
+                            stream,
+                            root,
+                            auth,
+                            !initial_auth.enabled,
+                            pasv_min,
+                            pasv_max,
+                            cursor,
+                        );
                         session.run().await;
                     });
                 }
@@ -55,10 +65,12 @@ pub fn spawn_ftp_server(cfg: FtpServerConfig) {
 }
 
 struct FtpSession {
-    stream: TcpStream,
+    reader: BufReader<OwnedReadHalf>,
+    writer: OwnedWriteHalf,
+    local_ip: Option<IpAddr>,
     root_dir: PathBuf,
     cwd: String,
-    auth: FtpAuthConfig,
+    auth_live: Arc<RwLock<FtpAuthConfig>>,
     authed: bool,
     pending_user: Option<String>,
     pasv_min: u16,
@@ -73,17 +85,21 @@ impl FtpSession {
     fn new(
         stream: TcpStream,
         root_dir: PathBuf,
-        auth: FtpAuthConfig,
+        auth_live: Arc<RwLock<FtpAuthConfig>>,
+        authed: bool,
         pasv_min: u16,
         pasv_max: u16,
         pasv_cursor: Arc<AtomicU16>,
     ) -> Self {
-        let authed = !auth.enabled;
+        let local_ip = stream.local_addr().ok().map(|a| a.ip());
+        let (rh, wh) = stream.into_split();
         Self {
-            stream,
+            reader: BufReader::new(rh),
+            writer: wh,
+            local_ip,
             root_dir,
             cwd: "/".into(),
-            auth,
+            auth_live,
             authed,
             pending_user: None,
             pasv_min,
@@ -96,9 +112,13 @@ impl FtpSession {
     }
 
     async fn send(&mut self, msg: &str) -> std::io::Result<()> {
-        self.stream.write_all(msg.as_bytes()).await?;
-        self.stream.write_all(b"\r\n").await?;
+        self.writer.write_all(msg.as_bytes()).await?;
+        self.writer.write_all(b"\r\n").await?;
         Ok(())
+    }
+
+    async fn is_read_only(&self) -> bool {
+        self.auth_live.read().await.read_only
     }
 
     async fn run(&mut self) {
@@ -114,11 +134,7 @@ impl FtpSession {
 
         loop {
             line.clear();
-            let read_res = {
-                let mut reader = BufReader::new(&mut self.stream);
-                reader.read_line(&mut line).await
-            };
-            match read_res {
+            match self.reader.read_line(&mut line).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {}
             }
@@ -133,23 +149,26 @@ impl FtpSession {
             };
             let cmd = cmd_raw.to_ascii_uppercase();
 
-            // Pre-auth commands
+            // Pre-auth commands (reads live auth config for instant hot-reload!)
             match cmd.as_str() {
                 "USER" => {
                     self.pending_user = Some(arg.to_string());
-                    if !self.auth.enabled {
+                    let auth = self.auth_live.read().await;
+                    if !auth.enabled {
                         self.authed = true;
                     }
+                    drop(auth);
                     let _ = self.send("331 User name okay, need password.").await;
                     continue;
                 }
                 "PASS" => {
-                    if !self.auth.enabled {
+                    let auth = self.auth_live.read().await.clone();
+                    if !auth.enabled {
                         self.authed = true;
                         let _ = self.send("230 User logged in, proceed.").await;
                     } else {
-                        let user_ok = self.pending_user.as_deref() == Some(self.auth.username.as_str());
-                        let pass_ok = arg == self.auth.password;
+                        let user_ok = self.pending_user.as_deref() == Some(auth.username.as_str());
+                        let pass_ok = !auth.password.is_empty() && arg == auth.password;
                         if user_ok && pass_ok {
                             self.authed = true;
                             let _ = self.send("230 User logged in, proceed.").await;
@@ -183,6 +202,16 @@ impl FtpSession {
 
             if !self.authed {
                 let _ = self.send("530 Please login with USER and PASS.").await;
+                continue;
+            }
+
+            // Enforce hot-reloaded read-only mode for all write/delete operations
+            if matches!(
+                cmd.as_str(),
+                "STOR" | "DELE" | "RMD" | "XRMD" | "MKD" | "XMKD" | "RNFR" | "RNTO"
+            ) && self.is_read_only().await
+            {
+                let _ = self.send("550 Server is in read-only mode.").await;
                 continue;
             }
 
@@ -237,12 +266,15 @@ impl FtpSession {
                         let _ = self.send("550 Access denied.").await;
                     }
                 },
+                // RFC 959 safe RMD: only removes empty directories (prevents accidental whole-disk wipe!)
                 "RMD" | "XRMD" => match safe_resolve_path(&self.root_dir, &self.cwd, arg, false) {
                     Ok(target) if target != self.root_dir => {
-                        if tokio::fs::remove_dir_all(&target).await.is_ok() {
+                        if tokio::fs::remove_dir(&target).await.is_ok() {
                             let _ = self.send("250 Directory removed.").await;
                         } else {
-                            let _ = self.send("550 Remove directory failed.").await;
+                            let _ = self
+                                .send("550 Remove directory failed (directory must be empty).")
+                                .await;
                         }
                     }
                     _ => {
@@ -308,7 +340,6 @@ impl FtpSession {
                 }
             }
         }
-        // RAII automatically drops self.data_listener here
     }
 
     async fn bind_pasv_listener(&mut self) -> Option<(TcpListener, u16)> {
@@ -323,7 +354,6 @@ impl FtpSession {
                 }
             }
         }
-        // Fallback to ephemeral port if fixed pool is exhausted
         let l = TcpListener::bind("0.0.0.0:0").await.ok()?;
         let port = l.local_addr().ok()?.port();
         Some((l, port))
@@ -336,8 +366,8 @@ impl FtpSession {
         };
         self.data_listener = Some(listener);
 
-        let ip = match self.stream.local_addr().map(|a| a.ip()) {
-            Ok(IpAddr::V4(v4)) if !v4.is_loopback() => v4,
+        let ip = match self.local_ip {
+            Some(IpAddr::V4(v4)) if !v4.is_loopback() => v4,
             _ => Ipv4Addr::LOCALHOST,
         };
         let o = ip.octets();
@@ -369,7 +399,6 @@ impl FtpSession {
     }
 
     async fn handle_list(&mut self, arg: &str) {
-        // Strip common client flags like "-la"
         let clean_arg = if arg.starts_with('-') { "" } else { arg };
         let Ok(target) = safe_resolve_path(&self.root_dir, &self.cwd, clean_arg, false) else {
             let _ = self.send("550 Access denied.").await;

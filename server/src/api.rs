@@ -1,19 +1,22 @@
-use crate::config::{Config, UiConfig, save_config_atomic};
+use crate::charge_limit::ChargeLimiter;
+use crate::config::{Config, FtpAuthConfig, UiConfig, save_config_atomic};
 use crate::hardware::StaticHardwareInfo;
 use crate::services::{ServiceDefinition, ServiceMonitor};
 use crate::storage::StorageScanner;
 use crate::telemetry::{self, TelemetryEngine};
 use axum::body::Body;
-use axum::extract::{Query, State};
+use axum::extract::{Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use bytes::Bytes;
+use chrono::Local;
 use futures_core::Stream;
 use rust_embed::Embed;
-use serde::Deserialize;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,13 +29,24 @@ use tokio::sync::RwLock;
 #[folder = "../web"]
 struct EmbeddedWebAssets;
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ClipboardData {
+    pub text: String,
+    pub updated_at: String,
+}
+
 pub struct AppState {
     pub hardware: Arc<StaticHardwareInfo>,
     pub config: Arc<RwLock<Config>>,
     pub config_path: PathBuf,
+    pub log_path: PathBuf,
+    pub ftp_auth_live: Arc<RwLock<FtpAuthConfig>>,
+    pub charge_limiter: Arc<ChargeLimiter>,
     pub telemetry: Arc<TelemetryEngine>,
     pub storage: Arc<StorageScanner>,
     pub services: Arc<ServiceMonitor>,
+    pub clipboard: Arc<RwLock<ClipboardData>>,
+    pub auth_tokens: Arc<RwLock<HashSet<String>>>,
     pub external_web_dir: Option<PathBuf>,
     pub speedtest_busy: Arc<AtomicBool>,
 }
@@ -67,12 +81,18 @@ impl Stream for ZeroCopyChunkStream {
 }
 
 pub fn build_router(state: Arc<AppState>) -> Router {
-    Router::new()
+    let protected_api = Router::new()
         .route("/api/status", get(api_status))
         .route("/api/hardware", get(api_hardware))
         .route("/api/storage/categories", get(api_storage_categories))
         .route("/api/storage/rescan", post(api_storage_rescan))
-        .route("/api/config", get(api_get_config).put(api_save_config).post(api_save_config))
+        .route(
+            "/api/config",
+            get(api_get_config)
+                .put(api_save_config)
+                .post(api_save_config),
+        )
+        .route("/api/settings/security", put(api_save_security_settings))
         .route(
             "/api/services",
             get(api_get_services)
@@ -80,9 +100,23 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .put(api_update_service)
                 .delete(api_delete_service),
         )
+        .route("/api/clipboard", get(api_get_clipboard).post(api_set_clipboard))
+        .route("/api/logs", get(api_get_logs))
+        .route("/api/system/restart", post(api_system_restart))
+        .route("/api/system/reboot", post(api_system_reboot))
         .route("/api/ping", get(api_ping))
         .route("/api/speedtest/download", get(api_speedtest_download))
         .route("/api/speedtest/upload", post(api_speedtest_upload))
+        .layer(middleware::from_fn_with_state(
+            Arc::clone(&state),
+            auth_guard_middleware,
+        ));
+
+    Router::new()
+        .route("/api/auth/status", get(api_auth_status))
+        .route("/api/auth/login", post(api_auth_login))
+        .route("/api/auth/logout", post(api_auth_logout))
+        .merge(protected_api)
         .fallback(serve_web_asset)
         .with_state(state)
 }
@@ -97,6 +131,122 @@ fn no_cache_json(status: StatusCode, body: String) -> Response {
     h.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-cache, must-revalidate, max-age=0"),
+    );
+    resp
+}
+
+fn extract_token(req: &Request) -> Option<String> {
+    if let Some(val) = req.headers().get("x-pocketnas-token").and_then(|v| v.to_str().ok()) {
+        if !val.trim().is_empty() {
+            return Some(val.trim().to_string());
+        }
+    }
+    if let Some(cookie) = req.headers().get(header::COOKIE).and_then(|v| v.to_str().ok()) {
+        for part in cookie.split(';') {
+            let trimmed = part.trim();
+            if let Some(v) = trimmed.strip_prefix("pnas_token=") {
+                if !v.is_empty() {
+                    return Some(v.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+async fn auth_guard_middleware(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let (enabled, has_pw) = {
+        let cfg = state.config.read().await;
+        (cfg.web_auth.enabled, !cfg.web_auth.password.is_empty())
+    };
+    if !enabled || !has_pw {
+        return next.run(req).await;
+    }
+
+    if let Some(token) = extract_token(&req) {
+        let valid = state.auth_tokens.read().await.contains(&token);
+        if valid {
+            return next.run(req).await;
+        }
+    }
+
+    no_cache_json(
+        StatusCode::UNAUTHORIZED,
+        r#"{"error":"unauthorized","message":"请输入控制台访问密码"}"#.into(),
+    )
+}
+
+async fn api_auth_status(State(state): State<Arc<AppState>>, req: Request) -> Response {
+    let (enabled, has_pw) = {
+        let cfg = state.config.read().await;
+        (cfg.web_auth.enabled, !cfg.web_auth.password.is_empty())
+    };
+    let required = enabled && has_pw;
+    let authenticated = if !required {
+        true
+    } else if let Some(tok) = extract_token(&req) {
+        state.auth_tokens.read().await.contains(&tok)
+    } else {
+        false
+    };
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::json!({
+            "auth_required": required,
+            "authenticated": authenticated
+        })
+        .to_string(),
+    )
+}
+
+#[derive(Deserialize)]
+struct LoginReq {
+    password: String,
+}
+
+async fn api_auth_login(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<LoginReq>,
+) -> Response {
+    let expected = state.config.read().await.web_auth.password.clone();
+    if expected.is_empty() || req.password != expected {
+        return no_cache_json(
+            StatusCode::UNAUTHORIZED,
+            r#"{"error":"invalid_password","message":"访问密码不正确"}"#.into(),
+        );
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let token = format!("pnas_{:x}_{:x}", nanos, std::process::id());
+    state.auth_tokens.write().await.insert(token.clone());
+
+    let mut resp = no_cache_json(
+        StatusCode::OK,
+        serde_json::json!({"status": "ok", "token": token}).to_string(),
+    );
+    if let Ok(cookie) = HeaderValue::from_str(&format!(
+        "pnas_token={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"
+    )) {
+        resp.headers_mut().insert(header::SET_COOKIE, cookie);
+    }
+    resp
+}
+
+async fn api_auth_logout(State(state): State<Arc<AppState>>, req: Request) -> Response {
+    if let Some(tok) = extract_token(&req) {
+        state.auth_tokens.write().await.remove(&tok);
+    }
+    let mut resp = no_cache_json(StatusCode::OK, r#"{"status":"ok"}"#.into());
+    resp.headers_mut().insert(
+        header::SET_COOKIE,
+        HeaderValue::from_static("pnas_token=; Path=/; HttpOnly; Max-Age=0"),
     );
     resp
 }
@@ -148,8 +298,8 @@ async fn api_storage_rescan(State(state): State<Arc<AppState>>) -> Response {
 }
 
 async fn api_get_config(State(state): State<Arc<AppState>>) -> Response {
-    let cfg = state.config.read().await.clone();
-    match serde_json::to_string(&cfg) {
+    let pub_cfg = state.config.read().await.to_public();
+    match serde_json::to_string(&pub_cfg) {
         Ok(json) => no_cache_json(StatusCode::OK, json),
         Err(e) => no_cache_json(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -165,14 +315,8 @@ struct SaveConfigReq {
 
 async fn api_save_config(
     State(state): State<Arc<AppState>>,
-    Json(mut req): Json<SaveConfigReq>,
+    Json(req): Json<SaveConfigReq>,
 ) -> Response {
-    if !req.ui.remote_access.tailscale.ip.is_empty() {
-        req.ui.tailscale.ip = req.ui.remote_access.tailscale.ip.clone();
-    } else if !req.ui.tailscale.ip.is_empty() {
-        req.ui.remote_access.tailscale.ip = req.ui.tailscale.ip.clone();
-    }
-
     let mut cfg = state.config.write().await;
     cfg.ui = req.ui;
     if let Err(e) = save_config_atomic(&cfg, &state.config_path) {
@@ -184,6 +328,186 @@ async fn api_save_config(
     no_cache_json(
         StatusCode::OK,
         r#"{"status":"ok","message":"配置已保存并持久化"}"#.into(),
+    )
+}
+
+#[derive(Deserialize)]
+struct FtpSecurityUpdate {
+    enabled: bool,
+    username: String,
+    #[serde(default)]
+    password: String,
+    read_only: bool,
+}
+
+#[derive(Deserialize)]
+struct ChargeLimitUpdate {
+    enabled: bool,
+    stop_percent: u8,
+    resume_percent: u8,
+}
+
+#[derive(Deserialize)]
+struct WebAuthUpdate {
+    enabled: bool,
+    #[serde(default)]
+    password: String,
+}
+
+#[derive(Deserialize)]
+struct SecuritySettingsReq {
+    ftp_auth: Option<FtpSecurityUpdate>,
+    charge_limit: Option<ChargeLimitUpdate>,
+    web_auth: Option<WebAuthUpdate>,
+}
+
+async fn api_save_security_settings(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<SecuritySettingsReq>,
+) -> Response {
+    let mut cfg = state.config.write().await;
+
+    if let Some(ftp_upd) = req.ftp_auth {
+        cfg.ftp_auth.enabled = ftp_upd.enabled;
+        cfg.ftp_auth.read_only = ftp_upd.read_only;
+        if !ftp_upd.username.trim().is_empty() {
+            cfg.ftp_auth.username = ftp_upd.username.trim().to_string();
+        }
+        if !ftp_upd.password.is_empty() {
+            cfg.ftp_auth.password = ftp_upd.password;
+        }
+        if cfg.ftp_auth.enabled && cfg.ftp_auth.password.is_empty() {
+            return no_cache_json(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"启用 FTP 认证前请先设置密码"}"#.into(),
+            );
+        }
+        // Hot-reload live FTP auth immediately (no restart needed!)
+        *state.ftp_auth_live.write().await = cfg.ftp_auth.clone();
+    }
+
+    if let Some(cl_upd) = req.charge_limit {
+        let stop = cl_upd.stop_percent.clamp(50, 95);
+        let resume = cl_upd.resume_percent.clamp(20, stop.saturating_sub(5));
+        cfg.charge_limit.enabled = cl_upd.enabled;
+        cfg.charge_limit.stop_percent = stop;
+        cfg.charge_limit.resume_percent = resume;
+        state.charge_limiter.update_config(cfg.charge_limit.clone()).await;
+    }
+
+    if let Some(wa_upd) = req.web_auth {
+        cfg.web_auth.enabled = wa_upd.enabled;
+        if !wa_upd.password.is_empty() {
+            cfg.web_auth.password = wa_upd.password;
+            // Invalidate old sessions on password change
+            state.auth_tokens.write().await.clear();
+        }
+        if cfg.web_auth.enabled && cfg.web_auth.password.is_empty() {
+            return no_cache_json(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"启用控制台访问锁前请先设置密码"}"#.into(),
+            );
+        }
+    }
+
+    if let Err(e) = save_config_atomic(&cfg, &state.config_path) {
+        return no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        );
+    }
+
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::json!({
+            "status": "ok",
+            "message": "安全与电源策略已保存并即时生效",
+            "config": cfg.to_public()
+        })
+        .to_string(),
+    )
+}
+
+async fn api_get_clipboard(State(state): State<Arc<AppState>>) -> Response {
+    let data = state.clipboard.read().await.clone();
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::to_string(&data).unwrap_or_default(),
+    )
+}
+
+#[derive(Deserialize)]
+struct ClipboardReq {
+    text: String,
+}
+
+async fn api_set_clipboard(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<ClipboardReq>,
+) -> Response {
+    if req.text.len() > 65536 {
+        return no_cache_json(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            r#"{"error":"文本长度不能超过 64 KB"}"#.into(),
+        );
+    }
+    let next = ClipboardData {
+        text: req.text,
+        updated_at: Local::now().format("%H:%M:%S").to_string(),
+    };
+    *state.clipboard.write().await = next.clone();
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::to_string(&next).unwrap_or_default(),
+    )
+}
+
+async fn api_get_logs(State(state): State<Arc<AppState>>) -> Response {
+    let content = tokio::fs::read_to_string(&state.log_path)
+        .await
+        .unwrap_or_else(|_| "[提示] 暂无运行日志 (日志路径在模块运行后自动生成)".into());
+    let lines: Vec<&str> = content.lines().collect();
+    let start = lines.len().saturating_sub(120);
+    let tail = lines[start..].join("\n");
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::json!({
+            "path": state.log_path.to_string_lossy(),
+            "lines": lines.len().saturating_sub(start),
+            "content": tail
+        })
+        .to_string(),
+    )
+}
+
+async fn api_system_restart() -> Response {
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        std::process::exit(0);
+    });
+    no_cache_json(
+        StatusCode::OK,
+        r#"{"status":"ok","message":"正在重启 PocketNAS 守护进程，看门狗将在数秒内拉起"}"#.into(),
+    )
+}
+
+async fn api_system_reboot() -> Response {
+    if !cfg!(target_os = "android") {
+        return no_cache_json(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"非 Android 设备，已拦截重启指令"}"#.into(),
+        );
+    }
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let _ = std::process::Command::new("/system/bin/svc")
+            .args(["power", "reboot"])
+            .status();
+        let _ = std::process::Command::new("reboot").status();
+    });
+    no_cache_json(
+        StatusCode::OK,
+        r#"{"status":"ok","message":"已发送设备重启指令"}"#.into(),
     )
 }
 
@@ -199,7 +523,10 @@ async fn api_get_services(
                 serde_json::to_string(&detail).unwrap_or_default(),
             );
         }
-        return no_cache_json(StatusCode::NOT_FOUND, r#"{"error":"service not found"}"#.into());
+        return no_cache_json(
+            StatusCode::NOT_FOUND,
+            r#"{"error":"service not found"}"#.into(),
+        );
     }
     let list = state.services.get_snapshots(&lan_ip).await;
     no_cache_json(
@@ -356,12 +683,10 @@ async fn serve_web_asset(State(state): State<Arc<AppState>>, uri: Uri) -> Respon
     let raw = uri.path().trim_start_matches('/');
     let rel = if raw.is_empty() { "index.html" } else { raw };
 
-    // Prevent directory traversal on external override
     if rel.contains("..") {
         return (StatusCode::BAD_REQUEST, "Invalid path").into_response();
     }
 
-    // 1. Optional external web/ directory hot-override (for live development)
     if let Some(ref ext_dir) = state.external_web_dir {
         let candidate = ext_dir.join(rel);
         if candidate.is_file() {
@@ -375,7 +700,6 @@ async fn serve_web_asset(State(state): State<Arc<AppState>>, uri: Uri) -> Respon
         }
     }
 
-    // 2. Zero-disk-I/O embedded assets compiled into binary
     if let Some(file) = EmbeddedWebAssets::get(rel) {
         let mut resp = (StatusCode::OK, file.data.into_owned()).into_response();
         let h = resp.headers_mut();

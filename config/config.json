@@ -1,6 +1,6 @@
 {
   "app_name": "PocketNAS Pro",
-  "version": "v4.0.0",
+  "version": "v4.1.0",
   "port": 8080,
   "ftp_port": 2121,
   "ftp_pasv_min": 20000,
@@ -8,6 +8,16 @@
   "ftp_auth": {
     "enabled": false,
     "username": "pocketnas",
+    "password": "",
+    "read_only": false
+  },
+  "charge_limit": {
+    "enabled": false,
+    "stop_percent": 80,
+    "resume_percent": 50
+  },
+  "web_auth": {
+    "enabled": false,
     "password": ""
   },
   "refresh_seconds": 2,
@@ -16,22 +26,6 @@
   "alist_port": 5244,
   "ui": {
     "theme": "dark",
-    "navigation": {
-      "order": [
-        "overview",
-        "alist",
-        "fsend",
-        "remote",
-        "settings"
-      ],
-      "visible": {
-        "overview": true,
-        "alist": true,
-        "fsend": true,
-        "remote": true,
-        "settings": true
-      }
-    },
     "services": {
       "order": [
         "webdav",
@@ -47,10 +41,6 @@
         "fsend": true,
         "smb": false
       }
-    },
-    "embedding": {
-      "alist": false,
-      "fsend": false
     },
     "remote_access": {
       "active_provider": "starvpn",
@@ -69,29 +59,24 @@
           "id": "link_star_webdav",
           "name": "远程 WebDAV 挂载",
           "url": "http://{remote_ip}:5244/dav",
-          "icon": "📁",
+          "icon": "folder",
           "desc": "异地挂载网盘与播放媒体文件"
         },
         {
           "id": "link_star_webui",
           "name": "远程 NAS 控制台",
           "url": "http://{remote_ip}:8080",
-          "icon": "🌐",
+          "icon": "globe",
           "desc": "异地查看设备状态与管理服务"
         },
         {
           "id": "link_star_admin",
           "name": "星空组网管理后台",
           "url": "https://www.starvpn.cn/user/login.html",
-          "icon": "✨",
+          "icon": "network",
           "desc": "管理星空组网成员账号与虚拟网络"
         }
       ]
-    },
-    "tailscale": {
-      "ip": "",
-      "magic_dns": "",
-      "custom_links": []
     }
   }
 }

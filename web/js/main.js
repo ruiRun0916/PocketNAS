@@ -1,7 +1,7 @@
 import { drawCpuChart, drawNetChart } from "./charts.js";
 import {
   renderRemoteAccessTab,
-  renderServicesTables,
+  renderServicesLists,
   renderStorageCategories,
   renderSystemTab,
 } from "./render.js";
@@ -10,13 +10,14 @@ import { getEffectiveStarIP, isSmbVisible, state } from "./state.js";
 import { copyText, parseSpeedToKB, setText, showToast } from "./utils.js";
 
 let pollTimer = null;
+let failStreak = 0;
 
 const TAB_TITLES = {
   "tab-overview": "系统概览",
-  "tab-files": "文件服务与剪贴板",
-  "tab-remote": "远程互联与测速",
-  "tab-system": "系统拓扑与日志",
-  "tab-settings": "安全与系统设置",
+  "tab-files": "文件服务",
+  "tab-remote": "远程互联",
+  "tab-system": "系统与日志",
+  "tab-settings": "设置",
 };
 
 function initTheme() {
@@ -34,6 +35,14 @@ function toggleTheme() {
   showToast(`已切换为${next === "dark" ? "深色" : "浅色"}主题`);
 }
 
+function setOnlineUI(online) {
+  document.getElementById("offline-banner")?.classList.toggle("show", !online);
+  const d1 = document.getElementById("sidebar-online-dot");
+  const d2 = document.getElementById("mobile-online-dot");
+  if (d1) d1.className = online ? "dot ok" : "dot err";
+  if (d2) d2.className = online ? "dot ok mobile-only" : "dot err mobile-only";
+}
+
 function switchTab(tabId) {
   state.activeTab = tabId;
   document.querySelectorAll(".nav-btn").forEach((b) => {
@@ -43,6 +52,7 @@ function switchTab(tabId) {
     v.classList.toggle("active", v.id === tabId);
   });
   setText("topbar-page-title", TAB_TITLES[tabId] || "PocketNAS Pro");
+  window.scrollTo({ top: 0, behavior: "instant" });
 
   if (tabId === "tab-overview") {
     setTimeout(() => {
@@ -53,8 +63,25 @@ function switchTab(tabId) {
     fetchOpenListStatus();
     pullClipboard(true);
   } else if (tabId === "tab-system") {
+    if (state.latestStatus) renderSystemTab(state.latestStatus);
     fetchLogs();
   }
+}
+
+function updateQuickLinks() {
+  const host = getEffectiveStarIP() || state.currentIP;
+  const alistPort = state.currentConfig.alist_port || 5244;
+  const ftpPort = state.currentConfig.ftp_port || 2121;
+
+  const aOpen = document.getElementById("quick-open-alist");
+  if (aOpen) aOpen.href = `http://${host}:${alistPort}`;
+  const fOpen = document.getElementById("quick-open-fsend");
+  if (fOpen) fOpen.href = `http://${host}:2333`;
+
+  setText("quick-alist-sub", `${host}:${alistPort}`);
+  setText("quick-webdav-sub", `${host}:${alistPort}/dav`);
+  setText("quick-ftp-sub", `${host}:${ftpPort}`);
+  setText("quick-fsend-sub", `${host}:2333`);
 }
 
 async function checkAuthAndBoot() {
@@ -92,11 +119,12 @@ async function loadBackendConfig() {
     }
   } catch {}
   syncSettingsUI();
+  updateQuickLinks();
 }
 
 function syncSettingsUI() {
   const cfg = state.currentConfig;
-  setText("sidebar-version", `${cfg.version || "v4.1.0"} · Rust`);
+  setText("sidebar-version", `${cfg.version || "v4.2.1"} · Rust`);
 
   const ftp = cfg.ftp_auth || {};
   const chkFtp = document.getElementById("chk-ftp-auth");
@@ -145,8 +173,9 @@ async function persistUIConfig(msg) {
     });
     if (res.ok) {
       showToast(msg || "配置已保存");
+      updateQuickLinks();
       renderRemoteAccessTab(true);
-      renderServicesTables(state.latestServices);
+      renderServicesLists(state.latestServices);
       return true;
     }
     showToast("保存失败");
@@ -156,25 +185,7 @@ async function persistUIConfig(msg) {
   return false;
 }
 
-async function saveSecuritySettings() {
-  const payload = {
-    ftp_auth: {
-      enabled: !!document.getElementById("chk-ftp-auth")?.checked,
-      read_only: !!document.getElementById("chk-ftp-readonly")?.checked,
-      username: document.getElementById("input-ftp-user")?.value.trim() || "pocketnas",
-      password: document.getElementById("input-ftp-pass")?.value || "",
-    },
-    charge_limit: {
-      enabled: !!document.getElementById("chk-charge-limit")?.checked,
-      stop_percent: parseInt(document.getElementById("input-charge-stop")?.value, 10) || 80,
-      resume_percent: parseInt(document.getElementById("input-charge-resume")?.value, 10) || 50,
-    },
-    web_auth: {
-      enabled: !!document.getElementById("chk-web-auth")?.checked,
-      password: document.getElementById("input-web-pass")?.value || "",
-    },
-  };
-
+async function saveSecurityPartial(payload, successMsg) {
   try {
     const res = await fetch("/api/settings/security", {
       method: "PUT",
@@ -189,14 +200,20 @@ async function saveSecuritySettings() {
     if (data.config) {
       state.currentConfig = data.config;
     }
-    const ftpPassEl = document.getElementById("input-ftp-pass");
-    if (ftpPassEl) ftpPassEl.value = "";
-    const webPassEl = document.getElementById("input-web-pass");
-    if (webPassEl) webPassEl.value = "";
+    if (payload.ftp_auth) {
+      const el = document.getElementById("input-ftp-pass");
+      if (el) el.value = "";
+    }
+    if (payload.web_auth) {
+      const el = document.getElementById("input-web-pass");
+      if (el) el.value = "";
+    }
     syncSettingsUI();
-    renderServicesTables(state.latestServices);
-    showToast(data.message || "安全与电源策略已即时生效");
-    await checkAuthAndBoot();
+    renderServicesLists(state.latestServices);
+    showToast(successMsg || data.message || "已保存并即时生效");
+    if (payload.web_auth) {
+      await checkAuthAndBoot();
+    }
   } catch {
     showToast("网络请求异常");
   }
@@ -204,12 +221,19 @@ async function saveSecuritySettings() {
 
 async function fetchStatus() {
   const res = await fetch("/api/status?t=" + Date.now()).catch(() => null);
-  if (!res) return;
+  if (!res) {
+    failStreak++;
+    if (failStreak >= 2) setOnlineUI(false);
+    return;
+  }
   if (res.status === 401) {
     document.getElementById("auth-overlay")?.classList.add("show");
     return;
   }
   if (!res.ok) return;
+
+  failStreak = 0;
+  setOnlineUI(true);
 
   const data = await res.json();
   state.latestStatus = data;
@@ -217,11 +241,11 @@ async function fetchStatus() {
   if (data.network?.ip && data.network.ip !== "127.0.0.1") {
     state.currentIP = data.network.ip;
   }
-
   if (data.remote_access) {
     state.detectedStarIP = data.remote_access.starvpn_ip || "";
     state.detectedTsIP = data.remote_access.tailscale_ip || "";
   }
+  updateQuickLinks();
   renderRemoteAccessTab(false);
 
   const socName = (data.cpu?.model || "ARM64")
@@ -301,7 +325,6 @@ async function fetchStatus() {
 
   if (data.memory) {
     setText("ram-used", data.memory.used || "--");
-    setText("ram-total", data.memory.total || "--");
     setText("ram-pct-sub", `${data.memory.percent ?? 0}%`);
   }
 
@@ -328,7 +351,7 @@ async function fetchStatus() {
 
   if (Array.isArray(data.services)) {
     state.latestServices = data.services;
-    renderServicesTables(state.latestServices);
+    renderServicesLists(state.latestServices);
   }
 }
 
@@ -352,22 +375,24 @@ async function fetchOpenListStatus() {
     if (badge) {
       if (ol.downloading) {
         badge.className = "badge warn";
-        badge.textContent = "下载安装中...";
+        badge.textContent = "下载中...";
       } else if (ol.managed_by_us) {
         badge.className = "badge ok";
-        badge.textContent = `内置运行中 (PID ${ol.pid})`;
+        badge.textContent = `运行中 · PID ${ol.pid}`;
       } else if (ol.external_detected) {
         badge.className = "badge ok";
-        badge.textContent = "外部 AListLite 运行中";
+        badge.textContent = "外部 AListLite";
       } else if (ol.installed) {
         badge.className = "badge warn";
-        badge.textContent = `已安装 (${ol.edition === "bundled" ? "Full 内置" : "在线安装"}) · 未启动`;
+        badge.textContent = "已停止";
       } else {
         badge.className = "badge";
-        badge.textContent = "未安装 (Lite 模式)";
+        badge.textContent = "未安装";
       }
     }
-    setText("ol-data-dir", `数据目录: ${ol.data_dir || "--"} · 版本: ${ol.version || "--"}`);
+    const edLabel = ol.edition === "bundled" ? "Full 内置" : ol.edition === "downloaded" ? "在线安装" : "Lite";
+    setText("ol-meta-line", `${edLabel} · ${ol.version || "--"} · :${ol.port}`);
+    setText("ol-data-dir", `持久化目录: ${ol.data_dir || "--"}`);
     const chk = document.getElementById("chk-ol-autostart");
     if (chk) chk.checked = !!ol.auto_start;
     const mirror = document.getElementById("input-ol-mirror");
@@ -384,16 +409,16 @@ async function fetchOpenListStatus() {
         msgBox.textContent = ol.progress_msg;
       } else if (ol.external_detected) {
         msgBox.style.color = "var(--fg-muted)";
-        msgBox.textContent = "检测到外部 AListLite 正在占用 :5244，已自动兼容";
+        msgBox.textContent = "检测到外部 AListLite 正在运行于 :5244，已自动兼容";
       } else if (ol.managed_by_us) {
         msgBox.style.color = "var(--ok)";
         msgBox.textContent = `内置 OpenList 正常运行于 :${ol.port}`;
       } else if (ol.installed) {
         msgBox.style.color = "var(--fg-muted)";
-        msgBox.textContent = "二进制已就绪，点击右上角「启动」即可运行";
+        msgBox.textContent = "内核已就绪，点击「启动」即可运行";
       } else {
         msgBox.style.color = "var(--fg-muted)";
-        msgBox.textContent = "点击「一键下载 / 更新」自动安装 OpenList ARM64";
+        msgBox.textContent = "展开下方高级设置，点击「下载 / 更新」一键安装 OpenList";
       }
     }
     if (ol.downloading) {
@@ -435,8 +460,8 @@ async function pullClipboard(silent = false) {
       const data = await res.json();
       const ta = document.getElementById("clipboard-textarea");
       if (ta) ta.value = data.text || "";
-      setText("clipboard-updated", data.updated_at ? `上次同步 ${data.updated_at}` : "未同步");
-      if (!silent) showToast("已拉取最新剪贴板内容");
+      setText("clipboard-updated", data.updated_at ? `已同步 ${data.updated_at}` : "未同步");
+      if (!silent) showToast("已拉取最新内容");
     }
   } catch {}
 }
@@ -452,7 +477,7 @@ async function pushClipboard() {
     if (res.ok) {
       const data = await res.json();
       setText("clipboard-updated", `已同步 ${data.updated_at}`);
-      showToast("文本已推送到局域网剪贴板");
+      showToast("已推送到局域网剪贴板");
     }
   } catch {
     showToast("推送失败");
@@ -487,21 +512,29 @@ function bindEvents() {
     });
   });
 
-  document.getElementById("btn-theme-toggle")?.addEventListener("click", toggleTheme);
-  document.getElementById("btn-refresh-now")?.addEventListener("click", () => {
+  const doRefresh = () => {
     if (pollTimer) clearTimeout(pollTimer);
     pollStep();
     showToast("已刷新");
-  });
+  };
+  document.getElementById("btn-theme-toggle")?.addEventListener("click", toggleTheme);
+  document.getElementById("btn-mobile-theme")?.addEventListener("click", toggleTheme);
+  document.getElementById("btn-refresh-now")?.addEventListener("click", doRefresh);
+  document.getElementById("btn-mobile-refresh")?.addEventListener("click", doRefresh);
 
-  document.getElementById("btn-copy-webdav")?.addEventListener("click", () => {
+  const copyWebDAV = () => {
     const host = getEffectiveStarIP() || state.currentIP;
     copyText(`http://${host}:${state.currentConfig.alist_port || 5244}/dav`, "WebDAV 地址");
-  });
-  document.getElementById("btn-copy-ftp")?.addEventListener("click", () => {
+  };
+  const copyFTP = () => {
     const host = getEffectiveStarIP() || state.currentIP;
     copyText(`ftp://${host}:${state.currentConfig.ftp_port || 2121}`, "FTP 地址");
-  });
+  };
+  document.getElementById("btn-copy-webdav")?.addEventListener("click", copyWebDAV);
+  document.getElementById("quick-copy-webdav")?.addEventListener("click", copyWebDAV);
+  document.getElementById("btn-copy-ftp")?.addEventListener("click", copyFTP);
+  document.getElementById("quick-copy-ftp")?.addEventListener("click", copyFTP);
+
   document.getElementById("chip-lan-ip")?.addEventListener("click", () => copyText(state.currentIP, "局域网 IP"));
   document.getElementById("chip-star-ip")?.addEventListener("click", () => {
     const ip = getEffectiveStarIP();
@@ -519,7 +552,7 @@ function bindEvents() {
     setTimeout(fetchStatus, 1000);
   });
 
-  // OpenList built-in manager
+  // OpenList manager
   document.getElementById("btn-ol-start")?.addEventListener("click", () => openlistAction("/api/openlist/start"));
   document.getElementById("btn-ol-stop")?.addEventListener("click", () => openlistAction("/api/openlist/stop"));
   document.getElementById("btn-ol-restart")?.addEventListener("click", () => openlistAction("/api/openlist/restart"));
@@ -575,14 +608,52 @@ function bindEvents() {
     if (res?.ok) showToast("已发送重启指令，请稍候刷新");
   });
   document.getElementById("btn-reboot-device")?.addEventListener("click", async () => {
-    if (!confirm("警告：确定要重启这台 Android 手机设备吗？")) return;
+    if (!confirm("警告：确定要重启这台 Android 设备吗？")) return;
     const res = await fetch("/api/system/reboot", { method: "POST" }).catch(() => null);
     const data = await res?.json().catch(() => ({}));
     showToast(data?.message || data?.error || "已发送设备重启指令");
   });
 
-  // Security & Settings
-  document.getElementById("btn-save-security")?.addEventListener("click", saveSecuritySettings);
+  // Independent per-card Settings saves (crystal clear UX!)
+  document.getElementById("btn-save-ftp")?.addEventListener("click", () => {
+    saveSecurityPartial(
+      {
+        ftp_auth: {
+          enabled: !!document.getElementById("chk-ftp-auth")?.checked,
+          read_only: !!document.getElementById("chk-ftp-readonly")?.checked,
+          username: document.getElementById("input-ftp-user")?.value.trim() || "pocketnas",
+          password: document.getElementById("input-ftp-pass")?.value || "",
+        },
+      },
+      "FTP 安全策略已保存并即时热生效"
+    );
+  });
+
+  document.getElementById("btn-save-charge")?.addEventListener("click", () => {
+    saveSecurityPartial(
+      {
+        charge_limit: {
+          enabled: !!document.getElementById("chk-charge-limit")?.checked,
+          stop_percent: parseInt(document.getElementById("input-charge-stop")?.value, 10) || 80,
+          resume_percent: parseInt(document.getElementById("input-charge-resume")?.value, 10) || 50,
+        },
+      },
+      "智能充电保护阈值已保存"
+    );
+  });
+
+  document.getElementById("btn-save-webauth")?.addEventListener("click", () => {
+    saveSecurityPartial(
+      {
+        web_auth: {
+          enabled: !!document.getElementById("chk-web-auth")?.checked,
+          password: document.getElementById("input-web-pass")?.value || "",
+        },
+      },
+      "控制台访问锁已更新"
+    );
+  });
+
   document.getElementById("chk-show-smb")?.addEventListener("change", async (e) => {
     state.currentConfig.ui.services.visible.smb = !!e.target.checked;
     await persistUIConfig("SMB 显示偏好已保存");
@@ -608,7 +679,7 @@ function bindEvents() {
     } else {
       links.push({ id: `link_${Date.now()}`, name, icon: "link", url, desc });
     }
-    if (await persistUIConfig("链接已保存")) {
+    if (await persistUIConfig("书签已保存")) {
       document.getElementById("modal-custom-link")?.classList.remove("show");
     }
   });
@@ -674,15 +745,15 @@ function bindEvents() {
     document.getElementById("auth-overlay")?.classList.add("show");
   });
 
-  // Delegated table action buttons
+  // Delegated click handler (tap URL or buttons)
   document.addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-action]");
-    if (!btn) return;
-    const action = btn.getAttribute("data-action");
+    const el = e.target.closest("[data-action]");
+    if (!el) return;
+    const action = el.getAttribute("data-action");
     if (action === "copy") {
-      copyText(btn.getAttribute("data-copy") || "", btn.getAttribute("data-label") || "内容");
+      copyText(el.getAttribute("data-copy") || "", el.getAttribute("data-label") || "内容");
     } else if (action === "edit-link") {
-      const id = btn.getAttribute("data-id");
+      const id = el.getAttribute("data-id");
       const target = (state.currentConfig.ui?.remote_access?.custom_links || []).find((l) => l.id === id);
       if (!target) return;
       document.getElementById("cl-id").value = target.id;
@@ -693,13 +764,13 @@ function bindEvents() {
       document.getElementById("modal-custom-link")?.classList.add("show");
     } else if (action === "delete-link") {
       if (!confirm("确定删除此书签吗？")) return;
-      const id = btn.getAttribute("data-id");
+      const id = el.getAttribute("data-id");
       state.currentConfig.ui.remote_access.custom_links =
         (state.currentConfig.ui.remote_access.custom_links || []).filter((l) => l.id !== id);
       await persistUIConfig("书签已删除");
     } else if (action === "delete-service") {
       if (!confirm("确定删除该自定义服务吗？")) return;
-      const id = btn.getAttribute("data-id");
+      const id = el.getAttribute("data-id");
       const res = await fetch(`/api/services?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
       if (res?.ok) {
         showToast("已删除该服务");

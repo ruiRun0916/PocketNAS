@@ -2,15 +2,15 @@
 <html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PocketNAS Pro · 控制台</title>
-  <link rel="stylesheet" href="style.css?v=410">
+  <link rel="stylesheet" href="style.css?v=421">
 </head>
 <body>
 
   <!-- ================= 可选访问密码锁屏 ================= -->
   <div id="auth-overlay" class="auth-overlay">
-    <div class="modal-card" style="max-width:360px;">
+    <div class="modal-card" style="max-width:360px; border-radius:var(--radius);">
       <div class="panel-head">
         <div>
           <div class="panel-title">PocketNAS Pro 访问验证</div>
@@ -23,14 +23,14 @@
           <input type="password" id="auth-password-input" class="input" placeholder="请输入控制台访问密码" autocomplete="current-password" required>
         </div>
         <div id="auth-error-msg" style="font-size:12px; color:var(--err); display:none;"></div>
-        <button type="submit" class="btn btn-primary" style="height:34px;">解锁控制台</button>
+        <button type="submit" class="btn btn-primary">解锁控制台</button>
       </form>
     </div>
   </div>
 
   <div class="layout">
 
-    <!-- ================= 桌面侧边栏 (Beszel / Cockpit 风格) ================= -->
+    <!-- ================= 桌面侧边栏 ================= -->
     <aside class="sidebar">
       <div class="sidebar-head">
         <div class="brand-row">
@@ -44,13 +44,13 @@
           </div>
           <div>
             <div class="brand-title">PocketNAS Pro</div>
-            <div class="brand-meta" id="sidebar-version">v4.2.0 · Rust</div>
+            <div class="brand-meta" id="sidebar-version">v4.2.1 · Rust</div>
           </div>
         </div>
 
         <div class="device-pill">
           <div class="device-pill-left">
-            <span class="dot ok"></span>
+            <span class="dot ok" id="sidebar-online-dot"></span>
             <span class="device-pill-name" id="sidebar-device">Android NAS</span>
           </div>
           <span class="mono" style="font-size:10.5px; color:var(--fg-dim);" id="sidebar-power-mode">active</span>
@@ -81,9 +81,9 @@
       </nav>
 
       <div class="sidebar-foot">
-        <button class="btn btn-sm" id="btn-theme-toggle" style="flex:1;">切换主题</button>
+        <button class="btn btn-sm" id="btn-theme-toggle" style="flex:1;">切换深浅</button>
         <button class="btn btn-sm btn-icon" id="btn-refresh-now" title="立即刷新">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
         </button>
       </div>
     </aside>
@@ -92,8 +92,9 @@
     <div class="main-wrap">
       <header class="topbar">
         <div class="topbar-left">
+          <span class="dot ok mobile-only" id="mobile-online-dot"></span>
           <span class="page-title" id="topbar-page-title">系统概览</span>
-          <span class="topbar-sub">
+          <span class="topbar-sub desktop-only">
             <span id="chip-soc-val">ARM64</span>
             <span>/</span>
             <span id="chip-os-val">Android</span>
@@ -103,17 +104,25 @@
         </div>
         <div class="topbar-right">
           <button class="btn btn-sm" id="btn-logout" style="display:none;">锁定</button>
-          <button class="btn btn-sm" id="btn-copy-webdav">复制 WebDAV</button>
-          <button class="btn btn-sm btn-primary" id="btn-copy-ftp">复制 FTP</button>
+          <button class="btn btn-sm desktop-only" id="btn-copy-webdav">复制 WebDAV</button>
+          <button class="btn btn-sm btn-primary desktop-only" id="btn-copy-ftp">复制 FTP</button>
+          <button class="btn btn-icon mobile-only" id="btn-mobile-theme" title="切换主题">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+          </button>
+          <button class="btn btn-icon mobile-only" id="btn-mobile-refresh" title="刷新状态">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          </button>
         </div>
       </header>
+
+      <div id="offline-banner" class="offline-banner">无法连接到 PocketNAS 守护进程，正在自动重连...</div>
 
       <main class="content">
 
         <!-- ================= TAB 1: 概览 ================= -->
         <section id="tab-overview" class="tab-view active">
 
-          <!-- 精简地址条 -->
+          <!-- 连接地址与状态条 -->
           <div class="addr-strip">
             <div class="addr-group">
               <div class="addr-item">
@@ -129,15 +138,58 @@
                   <span id="hero-star-ip-val">未连接</span>
                 </button>
               </div>
-              <div class="addr-item">
-                <span>运行时间</span>
+              <div class="addr-item desktop-only">
+                <span>运行</span>
                 <span class="mono" id="uptime-val">--</span>
               </div>
             </div>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <span class="badge" id="badge-ftp-sec">FTP: 匿名</span>
               <span class="badge" id="badge-charge-limit">充电保护: 关</span>
             </div>
+          </div>
+
+          <!-- 4 个高频一键入口（拇指友好，1 秒直达） -->
+          <div class="quick-grid">
+            <a class="quick-btn" id="quick-open-alist" href="#" target="_blank" rel="noopener">
+              <div class="quick-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+              </div>
+              <div class="quick-text">
+                <div class="quick-title">打开 AList</div>
+                <div class="quick-sub" id="quick-alist-sub">:5244</div>
+              </div>
+            </a>
+
+            <button class="quick-btn" id="quick-copy-webdav">
+              <div class="quick-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+              </div>
+              <div class="quick-text">
+                <div class="quick-title">复制 WebDAV</div>
+                <div class="quick-sub" id="quick-webdav-sub">:5244/dav</div>
+              </div>
+            </button>
+
+            <button class="quick-btn" id="quick-copy-ftp">
+              <div class="quick-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              </div>
+              <div class="quick-text">
+                <div class="quick-title">复制 FTP</div>
+                <div class="quick-sub" id="quick-ftp-sub">:2121</div>
+              </div>
+            </button>
+
+            <a class="quick-btn" id="quick-open-fsend" href="#" target="_blank" rel="noopener">
+              <div class="quick-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              </div>
+              <div class="quick-text">
+                <div class="quick-title">文件闪传</div>
+                <div class="quick-sub" id="quick-fsend-sub">:2333</div>
+              </div>
+            </a>
           </div>
 
           <!-- 4 个核心 KPI 卡片 -->
@@ -176,7 +228,7 @@
               <div class="kpi-val" id="cpu-val-sub">--%</div>
               <div class="bar-track"><div class="bar-fill" id="cpu-bar-fill" style="width:0%"></div></div>
               <div class="kpi-sub">
-                <span>内存 <strong id="ram-used">--</strong> / <span id="ram-total">--</span></span>
+                <span>内存 <strong id="ram-used">--</strong></span>
                 <span id="ram-pct-sub">--%</span>
               </div>
             </div>
@@ -212,7 +264,7 @@
             </div>
           </div>
 
-          <!-- 实时趋势图 (CPU & 网络) -->
+          <!-- 实时趋势图 -->
           <div class="grid-2">
             <div class="panel">
               <div class="panel-head">
@@ -235,52 +287,55 @@
             </div>
           </div>
 
-          <!-- 服务状态表 -->
+          <!-- 核心服务状态（响应式卡片列表，移动端零横向滚动） -->
           <div class="panel">
             <div class="panel-head">
               <div>
                 <div class="panel-title">核心服务状态</div>
-                <div class="panel-desc">零 Fork 实时监测监听端口、进程 PID 与常驻内存</div>
+                <div class="panel-desc">点击地址即可复制，或一键打开网页端</div>
               </div>
               <button class="btn btn-sm" data-switch-tab="tab-settings">管理服务</button>
             </div>
-            <div style="overflow-x:auto;">
-              <table class="row-table">
-                <thead>
-                  <tr>
-                    <th>服务</th>
-                    <th>状态</th>
-                    <th>访问地址</th>
-                    <th>资源占用</th>
-                    <th style="text-align:right;">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="overview-services-tbody"></tbody>
-              </table>
-            </div>
+            <div class="item-list" id="overview-services-list"></div>
           </div>
 
         </section>
 
-        <!-- ================= TAB 2: 文件服务与局域网剪贴板 ================= -->
+        <!-- ================= TAB 2: 文件服务 ================= -->
         <section id="tab-files" class="tab-view">
 
-          <!-- 内置 OpenList (AList) 引擎托管面板 -->
+          <!-- 1. 文件访问与挂载协议放在最顶部（高频优先！） -->
           <div class="panel">
             <div class="panel-head">
               <div>
-                <div class="panel-title">内置 OpenList (AList) 引擎托管</div>
-                <div class="panel-desc" id="ol-meta-desc">支持 Full 版开箱自启，或 Lite 版一键在线下载/升级（配置独立持久化，升级模块不丢失）</div>
-              </div>
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <span class="badge" id="ol-status-badge">检测中</span>
-                <button class="btn btn-sm btn-primary" id="btn-ol-start">启动</button>
-                <button class="btn btn-sm" id="btn-ol-stop">停止</button>
-                <button class="btn btn-sm" id="btn-ol-restart">重启</button>
+                <div class="panel-title">文件访问与挂载协议</div>
+                <div class="panel-desc">支持浏览器打开，或复制地址到访达 / Windows / Kodi / Infuse</div>
               </div>
             </div>
-            <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
-              <div class="grid-2">
+            <div class="item-list" id="files-services-list"></div>
+          </div>
+
+          <!-- 2. 内置 OpenList 引擎托管（主控制栏精简，高级设置折叠收起） -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">内置 OpenList (AList) 引擎</div>
+                <div class="panel-desc mono" id="ol-meta-line">检测中...</div>
+              </div>
+              <span class="badge" id="ol-status-badge">检测中</span>
+            </div>
+            <div class="panel-body" style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary" id="btn-ol-start" style="flex:1; min-width:88px;">启动</button>
+                <button class="btn" id="btn-ol-stop" style="flex:1; min-width:88px;">停止</button>
+                <button class="btn" id="btn-ol-restart" style="flex:1; min-width:88px;">重启</button>
+              </div>
+              <div class="mono" id="ol-msg-box" style="font-size:12px; color:var(--fg-muted); padding:8px 10px; border-radius:var(--radius-sm); background:var(--surface-2); border:1px solid var(--border);">就绪</div>
+            </div>
+
+            <details class="disclosure">
+              <summary>引擎高级设置（开机自启 / 在线更新 / 重置管理员密码）</summary>
+              <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
                 <div class="switch-row">
                   <div>
                     <div class="switch-title">开机自动拉起内置 OpenList</div>
@@ -288,71 +343,45 @@
                   </div>
                   <input type="checkbox" class="toggle" id="chk-ol-autostart">
                 </div>
+
                 <div class="field">
-                  <label for="input-ol-mirror">GitHub 镜像加速前缀 (可选，直连留空)</label>
-                  <div style="display:flex; gap:6px;">
-                    <input type="text" id="input-ol-mirror" class="input mono" placeholder="例如: https://gh-proxy.com/">
-                    <button class="btn" id="btn-ol-install">一键下载 / 更新</button>
+                  <label for="input-ol-admin-pass">重置管理员 (admin) 密码</label>
+                  <div style="display:flex; gap:8px;">
+                    <input type="text" id="input-ol-admin-pass" class="input mono" placeholder="留空则生成随机密码">
+                    <button class="btn btn-primary" id="btn-ol-setpass">设置密码</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="input-ol-mirror">在线下载 / 更新 OpenList（可选 GitHub 镜像前缀）</label>
+                  <div style="display:flex; gap:8px;">
+                    <input type="text" id="input-ol-mirror" class="input mono" placeholder="直连留空，或填 https://gh-proxy.com/">
+                    <button class="btn" id="btn-ol-install">下载 / 更新</button>
                   </div>
                 </div>
               </div>
-
-              <div class="grid-2">
-                <div class="field">
-                  <label for="input-ol-admin-pass">重置 OpenList 管理员 (admin) 密码</label>
-                  <div style="display:flex; gap:6px;">
-                    <input type="text" id="input-ol-admin-pass" class="input mono" placeholder="输入新密码 (留空则生成随机密码)">
-                    <button class="btn" id="btn-ol-setpass">设置密码</button>
-                  </div>
-                </div>
-                <div class="field">
-                  <label>引擎状态 / 提示</label>
-                  <div class="input mono" id="ol-msg-box" style="background:var(--surface-2); font-size:12px; color:var(--fg-muted); min-height:33px; display:flex; align-items:center;">就绪</div>
-                </div>
-              </div>
-            </div>
+            </details>
           </div>
 
+          <!-- 3. 局域网文本剪贴板 -->
           <div class="panel">
             <div class="panel-head">
               <div>
-                <div class="panel-title">文件管理与挂载协议</div>
-                <div class="panel-desc">直接在新窗口打开服务或复制协议地址到访达 / 资源管理器 / 播放器</div>
-              </div>
-            </div>
-            <div style="overflow-x:auto;">
-              <table class="row-table">
-                <thead>
-                  <tr>
-                    <th>协议 / 服务</th>
-                    <th>说明</th>
-                    <th>连接地址</th>
-                    <th style="text-align:right;">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="files-services-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- 极简局域网剪贴板 (纯内存) -->
-          <div class="panel">
-            <div class="panel-head">
-              <div>
-                <div class="panel-title">局域网文本互传 (剪贴板)</div>
-                <div class="panel-desc">纯内存临时中转，手机与电脑间免装 App 快速同步链接或文本</div>
+                <div class="panel-title">局域网文本互传</div>
+                <div class="panel-desc">手机与电脑免装 App 同步链接或文本（纯内存）</div>
               </div>
               <span class="mono" style="font-size:11.5px; color:var(--fg-dim);" id="clipboard-updated">未同步</span>
             </div>
             <div class="panel-body" style="display:flex; flex-direction:column; gap:10px;">
-              <textarea id="clipboard-textarea" class="textarea" placeholder="在此粘贴链接或文本，点击「推送到设备」即可在其他端同步读取..."></textarea>
-              <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <textarea id="clipboard-textarea" class="textarea" placeholder="在此粘贴文本或链接，点击「推送」即可在其他设备拉取..."></textarea>
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
                 <button class="btn" id="btn-clipboard-pull">拉取最新</button>
                 <button class="btn" id="btn-clipboard-copy">复制内容</button>
-                <button class="btn btn-primary" id="btn-clipboard-push">推送到设备</button>
+                <button class="btn btn-primary" id="btn-clipboard-push">推送同步</button>
               </div>
             </div>
           </div>
+
         </section>
 
         <!-- ================= TAB 3: 远程互联与测速 ================= -->
@@ -361,50 +390,48 @@
             <div class="panel-head">
               <div>
                 <div class="panel-title">异地组网与远程连接</div>
-                <div class="panel-desc">自动嗅探虚拟网卡 IP，或手动绑定固定组网地址</div>
+                <div class="panel-desc">自动识别虚拟网卡 IP，或手动绑定固定地址</div>
               </div>
               <div class="seg-control">
-                <button class="seg-btn active" id="btn-prov-starvpn">星空组网 (StarVPN)</button>
+                <button class="seg-btn active" id="btn-prov-starvpn">星空组网</button>
                 <button class="seg-btn" id="btn-prov-tailscale">Tailscale</button>
               </div>
             </div>
 
-            <div class="panel-body" id="panel-starvpn" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="panel-body" id="panel-starvpn" style="display:flex; flex-direction:column; gap:12px;">
               <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                <input type="text" id="input-starvpn-ip" class="input mono" style="max-width:260px;" placeholder="192.168.188.x (留空自动识别)">
+                <input type="text" id="input-starvpn-ip" class="input mono" style="flex:1; min-width:180px;" placeholder="192.168.188.x (留空自动识别)">
                 <button class="btn btn-primary" id="btn-save-starvpn">保存 IP</button>
-                <span class="badge" id="starvpn-detect-badge">检测中</span>
-                <a class="btn btn-sm" href="https://www.starvpn.cn/" target="_blank" rel="noopener">官网</a>
-                <a class="btn btn-sm" href="https://doc.starvpn.cn/" target="_blank" rel="noopener">文档</a>
               </div>
-              <div style="overflow-x:auto; border:1px solid var(--border); border-radius:var(--radius-sm);">
-                <table class="row-table">
-                  <tbody id="starvpn-endpoints-tbody"></tbody>
-                </table>
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <span class="badge" id="starvpn-detect-badge">检测中</span>
+                <div style="display:flex; gap:6px;">
+                  <a class="btn btn-sm" href="https://www.starvpn.cn/" target="_blank" rel="noopener">官网</a>
+                  <a class="btn btn-sm" href="https://doc.starvpn.cn/" target="_blank" rel="noopener">使用文档</a>
+                </div>
               </div>
             </div>
 
-            <div class="panel-body" id="panel-tailscale" style="display:none; flex-direction:column; gap:14px;">
+            <div class="panel-body" id="panel-tailscale" style="display:none; flex-direction:column; gap:12px;">
               <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                <input type="text" id="input-tailscale-ip" class="input mono" style="max-width:260px;" placeholder="100.x.y.z (留空自动识别)">
+                <input type="text" id="input-tailscale-ip" class="input mono" style="flex:1; min-width:180px;" placeholder="100.x.y.z (留空自动识别)">
                 <button class="btn btn-primary" id="btn-save-tailscale">保存 IP</button>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
                 <span class="badge" id="tailscale-detect-badge">待检测</span>
                 <a class="btn btn-sm" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">管理后台</a>
               </div>
-              <div style="overflow-x:auto; border:1px solid var(--border); border-radius:var(--radius-sm);">
-                <table class="row-table">
-                  <tbody id="tailscale-endpoints-tbody"></tbody>
-                </table>
-              </div>
             </div>
+
+            <div class="item-list" id="remote-endpoints-list" style="border-top:1px solid var(--border);"></div>
           </div>
 
-          <!-- 局域网/组网测速 -->
+          <!-- 零拷贝测速 -->
           <div class="panel">
             <div class="panel-head">
               <div>
                 <div class="panel-title">零拷贝网络测速</div>
-                <div class="panel-desc" id="st-status-text">测量当前终端到 PocketNAS 的延迟、抖动与双向吞吐</div>
+                <div class="panel-desc" id="st-status-text">测量当前设备到 PocketNAS 的延迟与双向速率</div>
               </div>
               <button class="btn btn-primary" id="btn-speedtest-run">开始测速</button>
             </div>
@@ -435,19 +462,15 @@
             <div class="panel-head">
               <div>
                 <div class="panel-title">常用链接书签</div>
-                <div class="panel-desc">支持 <code>{remote_ip}</code> / <code>{star_ip}</code> / <code>{ts_ip}</code> / <code>{ip}</code> 变量</div>
+                <div class="panel-desc">支持 <code>{remote_ip}</code> / <code>{ip}</code> 变量</div>
               </div>
               <button class="btn btn-sm" id="btn-add-link">+ 添加链接</button>
             </div>
-            <div style="overflow-x:auto;">
-              <table class="row-table">
-                <tbody id="custom-links-tbody"></tbody>
-              </table>
-            </div>
+            <div class="item-list" id="custom-links-list"></div>
           </div>
         </section>
 
-        <!-- ================= TAB 4: 系统拓扑与在线日志 ================= -->
+        <!-- ================= TAB 4: 系统与日志 ================= -->
         <section id="tab-system" class="tab-view">
           <div class="grid-2">
             <div class="panel">
@@ -455,19 +478,7 @@
                 <div class="panel-title">处理器核心簇拓扑</div>
                 <span class="badge" id="cpu-gov-badge">--</span>
               </div>
-              <div style="overflow-x:auto;">
-                <table class="row-table">
-                  <thead>
-                    <tr>
-                      <th>核组角色</th>
-                      <th>微架构</th>
-                      <th>最高频</th>
-                      <th style="text-align:right;">实时负载</th>
-                    </tr>
-                  </thead>
-                  <tbody id="cpu-clusters-tbody"></tbody>
-                </table>
-              </div>
+              <div class="item-list" id="cpu-clusters-list"></div>
             </div>
 
             <div class="panel">
@@ -475,11 +486,7 @@
                 <div class="panel-title">硬件与电池详情</div>
                 <span class="badge" id="selinux-badge">--</span>
               </div>
-              <div style="overflow-x:auto;">
-                <table class="row-table">
-                  <tbody id="hw-detail-tbody"></tbody>
-                </table>
-              </div>
+              <div id="hw-detail-list"></div>
             </div>
           </div>
 
@@ -489,43 +496,45 @@
                 <div class="panel-title">守护进程运行日志</div>
                 <div class="panel-desc mono" id="log-path-desc">logs/service.log</div>
               </div>
-              <div style="display:flex; gap:8px;">
-                <button class="btn btn-sm" id="btn-refresh-logs">刷新日志</button>
-                <button class="btn btn-sm" id="btn-restart-daemon">重启服务</button>
-                <button class="btn btn-sm btn-danger" id="btn-reboot-device">重启设备</button>
-              </div>
+              <button class="btn btn-sm" id="btn-refresh-logs">刷新日志</button>
             </div>
             <div class="panel-body">
-              <pre class="log-box" id="log-content">点击「刷新日志」加载最近运行记录...</pre>
+              <pre class="log-box" id="log-content">正在加载日志...</pre>
+            </div>
+            <div class="panel-foot">
+              <span style="font-size:12px; color:var(--fg-dim);">远程设备维护（操作前会二次确认）</span>
+              <div style="display:flex; gap:8px; width:auto;">
+                <button class="btn btn-sm" id="btn-restart-daemon">重启守护服务</button>
+                <button class="btn btn-sm btn-danger" id="btn-reboot-device">重启设备</button>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- ================= TAB 5: 安全、充电保护与系统设置 ================= -->
+        <!-- ================= TAB 5: 设置（每张卡片独立保存，逻辑清晰） ================= -->
         <section id="tab-settings" class="tab-view">
 
-          <!-- 1. FTP 安全与认证 (即时热生效) -->
+          <!-- 1. FTP 安全与认证 -->
           <div class="panel">
             <div class="panel-head">
               <div>
                 <div class="panel-title">FTP 安全与认证</div>
-                <div class="panel-desc">保存后立即热生效，无需重启；RMD 命令已加固为仅允许删除空目录</div>
+                <div class="panel-desc">保存后立即热生效，无需重启；RMD 仅允许删除空目录</div>
               </div>
-              <button class="btn btn-primary btn-sm" id="btn-save-security">保存安全与电源策略</button>
             </div>
             <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
               <div class="grid-2">
                 <div class="switch-row">
                   <div>
                     <div class="switch-title">启用 FTP 账号密码认证</div>
-                    <div class="switch-sub">关闭时允许局域网匿名登录；公网/组网建议开启</div>
+                    <div class="switch-sub">外网/组网暴露时强烈建议开启</div>
                   </div>
                   <input type="checkbox" class="toggle" id="chk-ftp-auth">
                 </div>
                 <div class="switch-row">
                   <div>
                     <div class="switch-title">FTP 只读模式</div>
-                    <div class="switch-sub">开启后禁止上传、删除、重命名与建目录</div>
+                    <div class="switch-sub">禁止上传、删除、重命名与建目录</div>
                   </div>
                   <input type="checkbox" class="toggle" id="chk-ftp-readonly">
                 </div>
@@ -541,14 +550,18 @@
                 </div>
               </div>
             </div>
+            <div class="panel-foot">
+              <span style="font-size:12px; color:var(--fg-dim);">端口 :2121 · 被动端口池 20000-20050</span>
+              <button class="btn btn-primary" id="btn-save-ftp">保存 FTP 设置</button>
+            </div>
           </div>
 
-          <!-- 2. 智能充电保护 (防鼓包) -->
+          <!-- 2. 智能充电保护 -->
           <div class="panel">
             <div class="panel-head">
               <div>
                 <div class="panel-title">智能充电保护 (防电池鼓包)</div>
-                <div class="panel-desc">24/7 插电运行推荐开启；达到停充阈值自动暂停充电，低于复充阈值自动恢复</div>
+                <div class="panel-desc">长期插电当 NAS 推荐开启，自动按阈值停充/复充</div>
               </div>
               <span class="badge" id="charge-node-badge">检测中</span>
             </div>
@@ -571,54 +584,58 @@
                 </div>
               </div>
             </div>
+            <div class="panel-foot">
+              <span style="font-size:12px; color:var(--fg-dim);">每 30 秒检查一次电量并写入内核节点</span>
+              <button class="btn btn-primary" id="btn-save-charge">保存充电保护</button>
+            </div>
           </div>
 
-          <!-- 3. Web 控制台访问锁 + 界面显示 -->
+          <!-- 3. Web 控制台访问密码 -->
           <div class="panel">
             <div class="panel-head">
               <div>
-                <div class="panel-title">控制台访问保护与显示偏好</div>
-                <div class="panel-desc">保护 Web 控制台不被局域网或异地组网他人随意修改</div>
+                <div class="panel-title">Web 控制台访问密码</div>
+                <div class="panel-desc">开启后打开 :8080 需先输入密码解锁</div>
               </div>
             </div>
             <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
-              <div class="grid-2">
-                <div class="switch-row">
-                  <div>
-                    <div class="switch-title">启用 Web 控制台访问密码</div>
-                    <div class="switch-sub">开启后打开 :8080 需先输入密码解锁</div>
-                  </div>
-                  <input type="checkbox" class="toggle" id="chk-web-auth">
+              <div class="switch-row">
+                <div>
+                  <div class="switch-title">启用控制台访问锁</div>
+                  <div class="switch-sub">防止他人随意查看或修改配置</div>
                 </div>
-                <div class="switch-row">
-                  <div>
-                    <div class="switch-title">显示 SMB 共享服务</div>
-                    <div class="switch-sub">需配合多系统工具箱开启 SMB 后展示</div>
-                  </div>
-                  <input type="checkbox" class="toggle" id="chk-show-smb">
-                </div>
+                <input type="checkbox" class="toggle" id="chk-web-auth">
               </div>
-              <div class="field" style="max-width:340px;">
-                <label for="input-web-pass">控制台访问密码 <span id="web-pass-hint" style="color:var(--fg-dim); font-weight:400;"></span></label>
-                <input type="password" id="input-web-pass" class="input mono" placeholder="设置新密码 (留空保持不变)" autocomplete="new-password">
+              <div class="field">
+                <label for="input-web-pass">访问密码 <span id="web-pass-hint" style="color:var(--fg-dim); font-weight:400;"></span></label>
+                <input type="password" id="input-web-pass" class="input mono" placeholder="输入新密码 (留空保持不变)" autocomplete="new-password">
               </div>
+            </div>
+            <div class="panel-foot">
+              <span style="font-size:12px; color:var(--fg-dim);">采用 HttpOnly Cookie 会话校验</span>
+              <button class="btn btn-primary" id="btn-save-webauth">保存访问锁</button>
             </div>
           </div>
 
-          <!-- 4. 自定义监控服务 -->
+          <!-- 4. 显示偏好与自定义监控服务 -->
           <div class="panel">
             <div class="panel-head">
               <div>
-                <div class="panel-title">自定义监控服务</div>
-                <div class="panel-desc">添加任意后台服务（如 Syncthing、Jellyfin、HomeAssistant）的端口/进程监测</div>
+                <div class="panel-title">显示偏好与自定义服务</div>
+                <div class="panel-desc">开关即刻生效；可添加任意自定义端口监控</div>
               </div>
               <button class="btn btn-sm" id="btn-add-service">+ 添加服务</button>
             </div>
-            <div style="overflow-x:auto;">
-              <table class="row-table">
-                <tbody id="services-hub-tbody"></tbody>
-              </table>
+            <div class="panel-body" style="padding-bottom:12px;">
+              <div class="switch-row">
+                <div>
+                  <div class="switch-title">显示 SMB 共享服务</div>
+                  <div class="switch-sub">需配合多系统工具箱开启 SMB 后展示</div>
+                </div>
+                <input type="checkbox" class="toggle" id="chk-show-smb">
+              </div>
             </div>
+            <div class="item-list" id="services-hub-list" style="border-top:1px solid var(--border);"></div>
           </div>
 
         </section>
@@ -642,7 +659,7 @@
       </button>
       <button class="nav-btn" data-tab="tab-system">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
-        <span>日志</span>
+        <span>系统</span>
       </button>
       <button class="nav-btn" data-tab="tab-settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"></path></svg>
@@ -658,7 +675,7 @@
         <span class="panel-title" id="cl-modal-title">添加常用链接</span>
         <button class="btn btn-sm" data-close-modal="modal-custom-link">关闭</button>
       </div>
-      <form id="form-custom-link" class="panel-body" style="display:flex; flex-direction:column; gap:10px;">
+      <form id="form-custom-link" class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
         <input type="hidden" id="cl-id">
         <div class="field"><label>名称</label><input type="text" id="cl-name" class="input" placeholder="例如: 远程 Jellyfin" required></div>
         <div class="field"><label>地址模板</label><input type="text" id="cl-url" class="input mono" placeholder="http://{remote_ip}:8096" required></div>
@@ -678,7 +695,7 @@
         <span class="panel-title">添加自定义监控服务</span>
         <button class="btn btn-sm" data-close-modal="modal-custom-service">关闭</button>
       </div>
-      <form id="form-custom-service" class="panel-body" style="display:flex; flex-direction:column; gap:10px;">
+      <form id="form-custom-service" class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field"><label>服务名称</label><input type="text" id="cs-name" class="input" placeholder="例如: Syncthing" required></div>
         <div class="field"><label>进程关键字 (可选)</label><input type="text" id="cs-process" class="input mono" placeholder="syncthing"></div>
         <div class="field"><label>监听端口</label><input type="number" id="cs-port" class="input mono" placeholder="8384" required></div>
@@ -694,6 +711,6 @@
 
   <div id="toast" class="toast"><span id="toast-text"></span></div>
 
-  <script type="module" src="js/main.js?v=420"></script>
+  <script type="module" src="js/main.js?v=421"></script>
 </body>
 </html>

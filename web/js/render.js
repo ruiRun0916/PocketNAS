@@ -68,97 +68,63 @@ export function renderStorageCategories(sc, basicStorage) {
     .join("");
 }
 
-export function renderServicesTables(services) {
+function buildServiceRow(s, { showResources = false, showDelete = false } = {}) {
+  const url = (s.web_url || "").replace(/{ip}/g, state.currentIP);
+  const badgeCls = s.running ? "badge ok" : "badge warn";
+  const statusTxt = s.running ? "运行中" : "未启动";
+
+  let extraBadge = "";
+  if (s.id === "ftp") {
+    const ftpAuth = state.currentConfig.ftp_auth || {};
+    const authTag = ftpAuth.enabled ? `认证:${ftpAuth.username}` : "匿名";
+    const roTag = ftpAuth.read_only ? "只读" : "读写";
+    extraBadge = `<span class="badge">${escapeHtml(`${authTag} · ${roTag}`)}</span>`;
+  } else if (showResources && s.pid) {
+    extraBadge = `<span class="badge">PID ${s.pid} · ${Number(s.rss_mb || 0).toFixed(1)} MB</span>`;
+  }
+
+  return `
+    <div class="item-row">
+      <div class="item-main">
+        <div class="item-head">
+          <span class="item-name">${escapeHtml(s.name)}</span>
+          <span class="${badgeCls}">${statusTxt}</span>
+          ${extraBadge}
+        </div>
+        ${s.description ? `<div class="item-desc">${escapeHtml(s.description)}</div>` : ""}
+        <div class="item-url" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}" title="点击复制">${escapeHtml(url)}</div>
+      </div>
+      <div class="item-actions">
+        <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">复制</button>
+        ${s.web ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">打开</a>` : ""}
+        ${showDelete && !s.builtin ? `<button class="btn btn-sm btn-danger" data-action="delete-service" data-id="${escapeHtml(s.id)}">删除</button>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+export function renderServicesLists(services) {
   const filtered = (services || []).filter((s) => !(s.id === "smb" && !isSmbVisible()));
 
-  // 1. Overview table
-  const ovBody = document.getElementById("overview-services-tbody");
-  if (ovBody) {
-    ovBody.innerHTML = filtered
-      .map((s) => {
-        const url = (s.web_url || "").replace(/{ip}/g, state.currentIP);
-        const badgeCls = s.running ? "badge ok" : "badge warn";
-        const statusTxt = s.running ? "运行中" : "未启动";
-        const resTxt = s.pid ? `PID ${s.pid} · ${Number(s.rss_mb || 0).toFixed(1)} MB` : `:${s.port}`;
-        return `
-          <tr>
-            <td>
-              <div style="font-weight:500;">${escapeHtml(s.name)}</div>
-              <div style="font-size:11.5px; color:var(--fg-dim);">${escapeHtml(s.description || "")}</div>
-            </td>
-            <td><span class="${badgeCls}">${statusTxt}</span></td>
-            <td><code style="font-size:12px;">${escapeHtml(url)}</code></td>
-            <td class="mono" style="font-size:12px; color:var(--fg-muted);">${escapeHtml(resTxt)}</td>
-            <td>
-              <div class="cell-actions">
-                <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">复制</button>
-                ${s.web ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">打开</a>` : ""}
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
+  const ovList = document.getElementById("overview-services-list");
+  if (ovList) {
+    ovList.innerHTML = filtered.map((s) => buildServiceRow(s, { showResources: true })).join("");
   }
 
-  // 2. Files tab table
-  const filesBody = document.getElementById("files-services-tbody");
-  if (filesBody) {
-    const ftpAuth = state.currentConfig.ftp_auth || {};
-    filesBody.innerHTML = filtered
-      .map((s) => {
-        const url = (s.web_url || "").replace(/{ip}/g, state.currentIP);
-        let extra = "";
-        if (s.id === "ftp") {
-          const authTag = ftpAuth.enabled ? `认证: ${ftpAuth.username}` : "匿名访问";
-          const roTag = ftpAuth.read_only ? " · 只读" : " · 读写";
-          extra = ` <span class="badge">${escapeHtml(authTag + roTag)}</span>`;
-        }
-        return `
-          <tr>
-            <td><span style="font-weight:500;">${escapeHtml(s.name)}</span>${extra}</td>
-            <td style="color:var(--fg-muted);">${escapeHtml(s.description || "")}</td>
-            <td><code style="font-size:12px;">${escapeHtml(url)}</code></td>
-            <td>
-              <div class="cell-actions">
-                <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">复制地址</button>
-                ${s.web ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">新窗口打开</a>` : ""}
-                ${s.id === "fsend" ? `<a class="btn btn-sm" href="https://www.xiaolifaa.com/" target="_blank" rel="noopener">官网</a>` : ""}
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
+  const filesList = document.getElementById("files-services-list");
+  if (filesList) {
+    filesList.innerHTML = filtered.map((s) => buildServiceRow(s)).join("");
   }
 
-  // 3. Settings custom services table
-  const hubBody = document.getElementById("services-hub-tbody");
-  if (hubBody) {
-    hubBody.innerHTML = filtered
-      .map((s) => {
-        const url = (s.web_url || "").replace(/{ip}/g, state.currentIP);
-        const badgeCls = s.running ? "badge ok" : "badge warn";
-        return `
-          <tr>
-            <td><span style="font-weight:500;">${escapeHtml(s.name)}</span> <span class="mono" style="color:var(--fg-dim);">:${Number(s.port || 0)}</span></td>
-            <td><span class="${badgeCls}">${s.running ? "运行中" : "已停止"}</span></td>
-            <td class="mono" style="font-size:12px; color:var(--fg-muted);">${escapeHtml(url)}</td>
-            <td>
-              <div class="cell-actions">
-                <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">复制</button>
-                ${!s.builtin ? `<button class="btn btn-sm btn-danger" data-action="delete-service" data-id="${escapeHtml(s.id)}">删除</button>` : ""}
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
+  const hubList = document.getElementById("services-hub-list");
+  if (hubList) {
+    hubList.innerHTML = filtered.map((s) => buildServiceRow(s, { showDelete: true })).join("");
   }
 }
 
 export function renderRemoteAccessTab(force = false) {
   const ra = state.currentConfig.ui?.remote_access || {};
+  const prov = ra.active_provider || "starvpn";
   const effStarIP = getEffectiveStarIP();
   const effTsIP = getEffectiveTailscaleIP();
   const sig = JSON.stringify({
@@ -166,7 +132,7 @@ export function renderRemoteAccessTab(force = false) {
     effTsIP,
     cur: state.currentIP,
     smb: isSmbVisible(),
-    prov: ra.active_provider,
+    prov,
     links: ra.custom_links,
   });
 
@@ -185,7 +151,8 @@ export function renderRemoteAccessTab(force = false) {
     if (starDot) starDot.className = "dot ok";
     if (starBadge) {
       starBadge.className = "badge ok";
-      starBadge.textContent = !ra.starvpn?.ip && state.detectedStarIP ? `自动识别: ${effStarIP}` : `已绑定: ${effStarIP}`;
+      starBadge.textContent =
+        !ra.starvpn?.ip && state.detectedStarIP ? `自动识别: ${effStarIP}` : `已绑定: ${effStarIP}`;
     }
   } else {
     setText("hero-star-ip-val", "未配置");
@@ -202,14 +169,15 @@ export function renderRemoteAccessTab(force = false) {
     tsBadge.textContent = effTsIP ? `在线: ${effTsIP}` : "未设置";
   }
 
-  renderEndpointsTable("starvpn-endpoints-tbody", effStarIP, "[未配置星空组网IP]");
-  renderEndpointsTable("tailscale-endpoints-tbody", effTsIP, "[未配置Tailscale_IP]");
+  const activeIP = prov === "tailscale" ? effTsIP : effStarIP;
+  const placeholder = prov === "tailscale" ? "[未配置Tailscale_IP]" : "[未配置星空组网IP]";
+  renderRemoteEndpoints(activeIP, placeholder);
   renderCustomLinks(ra.custom_links || []);
 }
 
-function renderEndpointsTable(tbodyId, ipVal, placeholder) {
-  const tbody = document.getElementById(tbodyId);
-  if (!tbody) return;
+function renderRemoteEndpoints(ipVal, placeholder) {
+  const list = document.getElementById("remote-endpoints-list");
+  if (!list) return;
 
   const isSet = ipVal.trim().length > 0;
   const host = isSet ? ipVal.trim() : placeholder;
@@ -228,29 +196,29 @@ function renderEndpointsTable(tbodyId, ipVal, placeholder) {
     endpoints.push({ name: "远程 SMB 共享", url: `\\\\${host}\\PocketNAS`, open: false });
   }
 
-  tbody.innerHTML = endpoints
+  list.innerHTML = endpoints
     .map(
       (ep) => `
-      <tr>
-        <td style="font-weight:500;">${escapeHtml(ep.name)}</td>
-        <td><code style="font-size:12px;">${escapeHtml(ep.url)}</code></td>
-        <td>
-          <div class="cell-actions">
-            <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">复制</button>
-            ${ep.open && isSet ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(ep.url)}" target="_blank" rel="noopener">打开</a>` : ""}
-          </div>
-        </td>
-      </tr>
+      <div class="item-row">
+        <div class="item-main">
+          <div class="item-name">${escapeHtml(ep.name)}</div>
+          <div class="item-url" data-action="copy" data-copy="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">${escapeHtml(ep.url)}</div>
+        </div>
+        <div class="item-actions">
+          <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">复制</button>
+          ${ep.open && isSet ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(ep.url)}" target="_blank" rel="noopener">打开</a>` : ""}
+        </div>
+      </div>
     `
     )
     .join("");
 }
 
 function renderCustomLinks(links) {
-  const tbody = document.getElementById("custom-links-tbody");
-  if (!tbody) return;
+  const list = document.getElementById("custom-links-list");
+  if (!list) return;
   if (!links.length) {
-    tbody.innerHTML = `<tr><td style="color:var(--fg-dim); text-align:center; padding:18px;">暂无自定义书签，点击右上角「+ 添加链接」创建</td></tr>`;
+    list.innerHTML = `<div style="color:var(--fg-dim); text-align:center; padding:18px; font-size:12.5px;">暂无自定义书签，点击右上角「+ 添加链接」创建</div>`;
     return;
   }
 
@@ -258,7 +226,7 @@ function renderCustomLinks(links) {
   const tsIp = getEffectiveTailscaleIP() || state.currentIP;
   const remoteIp = getActiveRemoteIP();
 
-  tbody.innerHTML = links
+  list.innerHTML = links
     .map((item) => {
       const realUrl = (item.url || "")
         .replace(/{remote_ip}/g, remoteIp)
@@ -266,53 +234,52 @@ function renderCustomLinks(links) {
         .replace(/{ts_ip}/g, tsIp)
         .replace(/{ip}/g, state.currentIP);
       return `
-        <tr>
-          <td>
-            <div style="font-weight:500;">${escapeHtml(item.name)}</div>
-            <div style="font-size:11.5px; color:var(--fg-dim);">${escapeHtml(item.desc || "")}</div>
-          </td>
-          <td><code style="font-size:12px;">${escapeHtml(realUrl)}</code></td>
-          <td>
-            <div class="cell-actions">
-              <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">复制</button>
-              <a class="btn btn-sm btn-primary" href="${escapeHtml(realUrl)}" target="_blank" rel="noopener">打开</a>
-              <button class="btn btn-sm" data-action="edit-link" data-id="${escapeHtml(item.id)}">编辑</button>
-              <button class="btn btn-sm btn-danger" data-action="delete-link" data-id="${escapeHtml(item.id)}">删除</button>
-            </div>
-          </td>
-        </tr>
+        <div class="item-row">
+          <div class="item-main">
+            <div class="item-name">${escapeHtml(item.name)}</div>
+            ${item.desc ? `<div class="item-desc">${escapeHtml(item.desc)}</div>` : ""}
+            <div class="item-url" data-action="copy" data-copy="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">${escapeHtml(realUrl)}</div>
+          </div>
+          <div class="item-actions">
+            <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">复制</button>
+            <a class="btn btn-sm btn-primary" href="${escapeHtml(realUrl)}" target="_blank" rel="noopener">打开</a>
+            <button class="btn btn-sm" data-action="edit-link" data-id="${escapeHtml(item.id)}">编辑</button>
+            <button class="btn btn-sm btn-danger" data-action="delete-link" data-id="${escapeHtml(item.id)}">删除</button>
+          </div>
+        </div>
       `;
     })
     .join("");
 }
 
 export function renderSystemTab(data) {
-  const clBody = document.getElementById("cpu-clusters-tbody");
+  const clList = document.getElementById("cpu-clusters-list");
   const clusters = data.cpu?.clusters || [];
   setText("cpu-gov-badge", data.cpu?.governor || "--");
   setText("selinux-badge", `SELinux: ${data.selinux || "--"}`);
 
-  if (clBody) {
+  if (clList) {
     if (!clusters.length) {
-      clBody.innerHTML = `<tr><td colspan="4" style="color:var(--fg-dim); text-align:center;">未检测到独立多簇核心拓扑</td></tr>`;
+      clList.innerHTML = `<div style="color:var(--fg-dim); text-align:center; padding:16px; font-size:12.5px;">未检测到独立多簇核心拓扑</div>`;
     } else {
-      clBody.innerHTML = clusters
+      clList.innerHTML = clusters
         .map(
           (c) => `
-          <tr>
-            <td style="font-weight:500;">${escapeHtml(c.role || "Cluster")}</td>
-            <td class="mono">${escapeHtml(c.microarch || c.core_model || "--")} × ${Number(c.cores || 0)}</td>
-            <td class="mono">${escapeHtml(c.max_freq_ghz || "--")}</td>
-            <td class="mono" style="text-align:right; font-weight:600;">${Number(c.usage_percent ?? c.usage ?? 0)}%</td>
-          </tr>
+          <div class="kv-row">
+            <div>
+              <div style="font-weight:500;">${escapeHtml(c.role || "Cluster")}</div>
+              <div class="mono" style="font-size:11.5px; color:var(--fg-dim);">${escapeHtml(c.microarch || c.core_model || "--")} × ${Number(c.cores || 0)} · ${escapeHtml(c.max_freq_ghz || "--")}</div>
+            </div>
+            <span class="badge">${Number(c.usage_percent ?? c.usage ?? 0)}%</span>
+          </div>
         `
         )
         .join("");
     }
   }
 
-  const hwBody = document.getElementById("hw-detail-tbody");
-  if (hwBody) {
+  const hwList = document.getElementById("hw-detail-list");
+  if (hwList) {
     const b = data.battery || {};
     const capStr =
       b.health_energy_wh > 0
@@ -324,16 +291,16 @@ export function renderSystemTab(data) {
       ["内核版本", data.kernel || "--"],
       ["电池实际容量", `${capStr} · 循环 ${b.cycle_count || "--"}`],
       ["电压 / 电流 / 温度", `${b.voltage || "--"} / ${b.current || "--"} / ${b.temperature || "--"}°C`],
-      ["网关 / MTU / MAC", `${data.network?.gateway || "--"} · MTU ${data.network?.mtu || "--"} · ${data.network?.mac || "--"}`],
+      ["网关 / MTU", `${data.network?.gateway || "--"} · MTU ${data.network?.mtu || "--"}`],
       ["ZRAM / 缓存", `${data.memory?.zram || "--"} · 缓存 ${data.memory?.cached || "--"}`],
     ];
-    hwBody.innerHTML = rows
+    hwList.innerHTML = rows
       .map(
         ([k, v]) => `
-        <tr>
-          <td style="color:var(--fg-dim); width:136px;">${escapeHtml(k)}</td>
-          <td class="mono" style="font-size:12px;">${escapeHtml(v)}</td>
-        </tr>
+        <div class="kv-row">
+          <span class="kv-key">${escapeHtml(k)}</span>
+          <span class="kv-val">${escapeHtml(v)}</span>
+        </div>
       `
       )
       .join("");

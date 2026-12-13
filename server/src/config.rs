@@ -159,6 +159,23 @@ pub struct WebAuthConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenListConfig {
+    #[serde(default = "default_true")]
+    pub auto_start: bool,
+    #[serde(default)]
+    pub mirror_prefix: String,
+}
+
+impl Default for OpenListConfig {
+    fn default() -> Self {
+        Self {
+            auto_start: true,
+            mirror_prefix: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default = "default_app_name")]
     pub app_name: String,
@@ -178,6 +195,8 @@ pub struct Config {
     pub charge_limit: ChargeLimitConfig,
     #[serde(default)]
     pub web_auth: WebAuthConfig,
+    #[serde(default)]
+    pub openlist: OpenListConfig,
     #[serde(default = "default_refresh")]
     pub refresh_seconds: u64,
     #[serde(default = "default_storage_path")]
@@ -202,6 +221,7 @@ impl Default for Config {
             ftp_auth: FtpAuthConfig::default(),
             charge_limit: ChargeLimitConfig::default(),
             web_auth: WebAuthConfig::default(),
+            openlist: OpenListConfig::default(),
             refresh_seconds: default_refresh(),
             storage_path: default_storage_path(),
             network_interface: default_iface(),
@@ -237,6 +257,7 @@ pub struct PublicConfig {
     pub ftp_auth: PublicFtpAuth,
     pub charge_limit: ChargeLimitConfig,
     pub web_auth: PublicWebAuth,
+    pub openlist: OpenListConfig,
     pub refresh_seconds: u64,
     pub storage_path: String,
     pub network_interface: String,
@@ -264,6 +285,7 @@ impl Config {
                 enabled: self.web_auth.enabled,
                 password_set: !self.web_auth.password.is_empty(),
             },
+            openlist: self.openlist.clone(),
             refresh_seconds: self.refresh_seconds,
             storage_path: self.storage_path.clone(),
             network_interface: self.network_interface.clone(),

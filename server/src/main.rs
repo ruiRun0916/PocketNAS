@@ -4,6 +4,7 @@ mod charge_limit;
 mod config;
 mod ftp;
 mod hardware;
+mod openlist;
 mod services;
 mod storage;
 mod telemetry;
@@ -13,6 +14,7 @@ use battery::BatteryProvider;
 use charge_limit::ChargeLimiter;
 use config::{APP_VERSION, load_config};
 use ftp::FtpServerConfig;
+use openlist::OpenListManager;
 use services::ServiceMonitor;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -123,6 +125,11 @@ async fn main() {
     let storage_scanner = StorageScanner::new(storage_path.clone());
     let service_monitor = ServiceMonitor::new(&config_dir);
     let charge_limiter = ChargeLimiter::start(cfg.charge_limit.clone());
+    let openlist_mgr = OpenListManager::new(
+        module_root.clone(),
+        cfg.alist_port,
+        cfg.openlist.clone(),
+    );
 
     let port = cfg.port;
     let ftp_port = cfg.ftp_port;
@@ -159,6 +166,7 @@ async fn main() {
         log_path,
         ftp_auth_live,
         charge_limiter,
+        openlist: openlist_mgr,
         telemetry,
         storage: storage_scanner,
         services: service_monitor,

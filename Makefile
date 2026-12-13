@@ -1,11 +1,12 @@
-VERSION := v4.1.0
+VERSION := v4.2.0
 ANDROID_API := 28
 ANDROID_TARGET := aarch64-linux-android
 NDK_DIR ?= $(shell ls -d $(HOME)/Library/Android/sdk/ndk/* 2>/dev/null | tail -n 1)
 NDK_BIN := $(NDK_DIR)/toolchains/llvm/prebuilt/darwin-x86_64/bin
 ANDROID_CC := $(NDK_BIN)/aarch64-linux-android$(ANDROID_API)-clang
+OPENLIST_BIN ?= /tmp/openlist_dl/openlist
 
-.PHONY: test build-host build-android package clean
+.PHONY: test build-host build-android package-lite package-full package clean
 
 test:
 	cd server && cargo test
@@ -23,15 +24,32 @@ build-android:
 	chmod 755 server/nas_server
 	ls -lh server/nas_server
 
-package: build-android
-	rm -f PocketNAS-Pro-$(VERSION).zip
-	zip -r9 PocketNAS-Pro-$(VERSION).zip \
+package-lite: build-android
+	rm -f PocketNAS-Pro-$(VERSION)-Lite.zip
+	zip -r9 PocketNAS-Pro-$(VERSION)-Lite.zip \
 		module.prop customize.sh service.sh action.sh LICENSE README.md CHANGELOG.md \
 		config/config.json config/services.json \
 		server/nas_server \
 		-x "*.DS_Store"
-	ls -lh PocketNAS-Pro-$(VERSION).zip
+	ls -lh PocketNAS-Pro-$(VERSION)-Lite.zip
+
+package-full: build-android
+	@test -f "$(OPENLIST_BIN)" || (echo "OpenList binary not found at $(OPENLIST_BIN). Download openlist-android-arm64.tar.gz first." && exit 1)
+	mkdir -p bin
+	cp "$(OPENLIST_BIN)" bin/openlist
+	chmod 755 bin/openlist
+	rm -f PocketNAS-Pro-$(VERSION)-Full.zip
+	zip -r9 PocketNAS-Pro-$(VERSION)-Full.zip \
+		module.prop customize.sh service.sh action.sh LICENSE README.md CHANGELOG.md \
+		config/config.json config/services.json \
+		server/nas_server \
+		bin/openlist \
+		-x "*.DS_Store"
+	rm -rf bin
+	ls -lh PocketNAS-Pro-$(VERSION)-Full.zip
+
+package: package-lite package-full
 
 clean:
 	cd server && cargo clean
-	rm -f PocketNAS-Pro-*.zip
+	rm -rf bin PocketNAS-Pro-*.zip

@@ -35,6 +35,7 @@ log "PocketNAS Pro ${MOD_VER} (Rust) 启动中..."
 
 chmod 666 /dev/net/tun 2>/dev/null
 [ -f "$MODDIR/server/nas_server" ] && chmod 755 "$MODDIR/server/nas_server" 2>/dev/null
+[ -f "$MODDIR/bin/openlist" ] && chmod 755 "$MODDIR/bin/openlist" 2>/dev/null
 
 PORT=8080
 FTP_PORT=2121

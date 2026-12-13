@@ -1,31 +1,23 @@
-# 📦 PocketNAS Pro v4.1.0 Release Notes
+# 📦 PocketNAS Pro v4.2.0 Release Notes (Lite & Full Dual Edition)
 
-> **版本**：`v4.1.0` (versionCode: `410`)  
+> **版本**：`v4.2.0` (versionCode: `420`)  
 > **适用平台**：Android 9+ / API 28+ (KernelSU / Magisk / APatch)  
-> **核心架构**：Rust 2024 零 GC 异步单二进制 · 工业级极简控制台 UI · 完整安全加固
+> **发行双版本**：**Lite 极简在线版**（~680 KB） & **Full 离线全量版**（内置最新 OpenList v4.2.10 ARM64）
 
 ---
 
-### 🎨 1. 全新工业级极简 UI 重构（参考 Beszel / Cockpit / Komodo）
-* **彻底去除「AI 模板感」**：
-  * 全面替换为 **Zinc 中性灰黑白体系**（深色 `#09090b / #111113` · 浅色 `#f8f8f9 / #ffffff`）与 `1px` 精细分割线，取消紫色渐变、发光胶囊与满屏 Emoji 标题；
-  * 统一使用 1.5px 线框 SVG 图标、等宽对齐数字（`tabular-nums`）与高信息密度表格；
-  * 桌面端采用专业 **224px 左侧导航栏**，移动端自动切换为紧凑底栏。
-* **精简冗余交互**：移除兼容性差的 AList / 文件闪传 iframe 内嵌功能与重复的存储明细区块，界面聚焦高效运维。
+### 🚀 1. 双版本发行体系：内置 OpenList (AList) 生命周期托管
+* **Full 离线全量版 (`PocketNAS-Pro-v4.2.0-Full.zip`)**：
+  * 预置官方 `OpenList` (`openlist-android-arm64`) 二进制于 `bin/openlist`，刷入重启后由 Rust 核心**自动开机拉起**，彻底告别 Android 后台杀进程，断网环境亦可开箱即用；
+* **Lite 极简在线版 (`PocketNAS-Pro-v4.2.0-Lite.zip`)**：
+  * 保持 **~680 KB** 极致轻量化，在 Web 控制台「文件服务」页新增 **「内置 OpenList (AList) 引擎托管」** 面板：
+    * 支持填入可选 GitHub 镜像加速前缀（如 `https://gh-proxy.com/`）**一键在线下载 / 升级**官方最新 OpenList ARM64；
+    * 支持网页一键 **启动 / 停止 / 重启 / 开关开机自启 / 重置 admin 密码**；
+* **智能防冲突与数据持久化**：
+  * 自动探测 `:5244` 端口，若检测到外部 **AListLite** App 已运行则自动兼容不抢端口；
+  * OpenList 数据目录独立存放于 `/data/adb/pocket_nas_data/openlist`，后续刷机升级 PocketNAS 模块**不会丢失网盘挂载与账号配置**。
 
 ---
 
-### 🔒 2. FTP 全面安全加固 + Web 控制台可选密码锁
-* **FTP 账号密码 Web 配置与即时热更新**：
-  * 在「设置」页直接开关 FTP 认证、设置用户名/密码与 **只读模式（禁止上传/删除/重命名）**，保存后**立即热生效，无需重启**；
-  * `/api/config` 返回自动脱敏（仅返回 `password_set`，绝不回传明文密码）。
-* **加固 `RMD` 命令**：按 RFC 959 规范改为 `remove_dir`（仅允许删除空目录），彻底杜绝异地组网暴露下误删/清空整盘的风险。
-* **Web 控制台访问密码保护**：可在「设置」页一键开启 `:8080` 控制台登录锁（HttpOnly Cookie 会话校验）。
-
----
-
-### 🔋 3. 手机 NAS 王牌刚需：智能充电保护 + 在线日志 + 局域网剪贴板
-* **智能防鼓包充电保护 (`ChargeLimiter`)**：
-  * 自动探测 Android 内核充电控制节点（`charging_enabled` / `input_suspend` / `store_mode` 等），支持自定义停充与复充电量阈值（如 80% 停充、50% 恢复）。
-* **系统与日志页**：网页直接查看 `logs/service.log` 最近 120 行日志、一键重启守护进程或远程重启设备（带二次确认）。
-* **局域网文本互传（剪贴板）**：纯内存轻量中转，手机与电脑免装 App 秒级同步链接与文本。
+### ☁️ 2. 新增 GitHub Actions 云端自动编译与双版本发布
+* 新增 `.github/workflows/release.yml`：云端自动执行 `cargo test`、Android NDK ARM64 交叉编译，并自动拉取最新 OpenList 一键产出 `Lite` 与 `Full` 双版本刷机包。

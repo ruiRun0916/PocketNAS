@@ -44,7 +44,7 @@
           </div>
           <div>
             <div class="brand-title">PocketNAS Pro</div>
-            <div class="brand-meta" id="sidebar-version">v4.1.0 · Rust</div>
+            <div class="brand-meta" id="sidebar-version">v4.2.0 · Rust</div>
           </div>
         </div>
 
@@ -264,6 +264,55 @@
 
         <!-- ================= TAB 2: 文件服务与局域网剪贴板 ================= -->
         <section id="tab-files" class="tab-view">
+
+          <!-- 内置 OpenList (AList) 引擎托管面板 -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">内置 OpenList (AList) 引擎托管</div>
+                <div class="panel-desc" id="ol-meta-desc">支持 Full 版开箱自启，或 Lite 版一键在线下载/升级（配置独立持久化，升级模块不丢失）</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span class="badge" id="ol-status-badge">检测中</span>
+                <button class="btn btn-sm btn-primary" id="btn-ol-start">启动</button>
+                <button class="btn btn-sm" id="btn-ol-stop">停止</button>
+                <button class="btn btn-sm" id="btn-ol-restart">重启</button>
+              </div>
+            </div>
+            <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="grid-2">
+                <div class="switch-row">
+                  <div>
+                    <div class="switch-title">开机自动拉起内置 OpenList</div>
+                    <div class="switch-sub mono" id="ol-data-dir">数据目录: --</div>
+                  </div>
+                  <input type="checkbox" class="toggle" id="chk-ol-autostart">
+                </div>
+                <div class="field">
+                  <label for="input-ol-mirror">GitHub 镜像加速前缀 (可选，直连留空)</label>
+                  <div style="display:flex; gap:6px;">
+                    <input type="text" id="input-ol-mirror" class="input mono" placeholder="例如: https://gh-proxy.com/">
+                    <button class="btn" id="btn-ol-install">一键下载 / 更新</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label for="input-ol-admin-pass">重置 OpenList 管理员 (admin) 密码</label>
+                  <div style="display:flex; gap:6px;">
+                    <input type="text" id="input-ol-admin-pass" class="input mono" placeholder="输入新密码 (留空则生成随机密码)">
+                    <button class="btn" id="btn-ol-setpass">设置密码</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>引擎状态 / 提示</label>
+                  <div class="input mono" id="ol-msg-box" style="background:var(--surface-2); font-size:12px; color:var(--fg-muted); min-height:33px; display:flex; align-items:center;">就绪</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="panel">
             <div class="panel-head">
               <div>
@@ -645,6 +694,6 @@
 
   <div id="toast" class="toast"><span id="toast-text"></span></div>
 
-  <script type="module" src="js/main.js?v=410"></script>
+  <script type="module" src="js/main.js?v=420"></script>
 </body>
 </html>

@@ -50,6 +50,7 @@ function switchTab(tabId) {
       drawNetChart();
     }, 30);
   } else if (tabId === "tab-files") {
+    fetchOpenListStatus();
     pullClipboard(true);
   } else if (tabId === "tab-system") {
     fetchLogs();
@@ -342,6 +343,91 @@ async function pollStep() {
   pollTimer = setTimeout(pollStep, interval);
 }
 
+async function fetchOpenListStatus() {
+  try {
+    const res = await fetch("/api/openlist/status?t=" + Date.now());
+    if (!res.ok) return;
+    const ol = await res.json();
+    const badge = document.getElementById("ol-status-badge");
+    if (badge) {
+      if (ol.downloading) {
+        badge.className = "badge warn";
+        badge.textContent = "下载安装中...";
+      } else if (ol.managed_by_us) {
+        badge.className = "badge ok";
+        badge.textContent = `内置运行中 (PID ${ol.pid})`;
+      } else if (ol.external_detected) {
+        badge.className = "badge ok";
+        badge.textContent = "外部 AListLite 运行中";
+      } else if (ol.installed) {
+        badge.className = "badge warn";
+        badge.textContent = `已安装 (${ol.edition === "bundled" ? "Full 内置" : "在线安装"}) · 未启动`;
+      } else {
+        badge.className = "badge";
+        badge.textContent = "未安装 (Lite 模式)";
+      }
+    }
+    setText("ol-data-dir", `数据目录: ${ol.data_dir || "--"} · 版本: ${ol.version || "--"}`);
+    const chk = document.getElementById("chk-ol-autostart");
+    if (chk) chk.checked = !!ol.auto_start;
+    const mirror = document.getElementById("input-ol-mirror");
+    if (mirror && document.activeElement !== mirror && ol.mirror_prefix) {
+      mirror.value = ol.mirror_prefix;
+    }
+    const msgBox = document.getElementById("ol-msg-box");
+    if (msgBox) {
+      if (ol.last_error) {
+        msgBox.style.color = "var(--err)";
+        msgBox.textContent = ol.last_error;
+      } else if (ol.progress_msg) {
+        msgBox.style.color = "var(--ok)";
+        msgBox.textContent = ol.progress_msg;
+      } else if (ol.external_detected) {
+        msgBox.style.color = "var(--fg-muted)";
+        msgBox.textContent = "检测到外部 AListLite 正在占用 :5244，已自动兼容";
+      } else if (ol.managed_by_us) {
+        msgBox.style.color = "var(--ok)";
+        msgBox.textContent = `内置 OpenList 正常运行于 :${ol.port}`;
+      } else if (ol.installed) {
+        msgBox.style.color = "var(--fg-muted)";
+        msgBox.textContent = "二进制已就绪，点击右上角「启动」即可运行";
+      } else {
+        msgBox.style.color = "var(--fg-muted)";
+        msgBox.textContent = "点击「一键下载 / 更新」自动安装 OpenList ARM64";
+      }
+    }
+    if (ol.downloading) {
+      setTimeout(fetchOpenListStatus, 2000);
+    }
+  } catch {}
+}
+
+async function openlistAction(endpoint, body = null) {
+  try {
+    const opts = { method: "POST" };
+    if (body !== null) {
+      opts.headers = { "Content-Type": "application/json" };
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(endpoint, opts);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      showToast(data.message || "操作成功");
+      const msgBox = document.getElementById("ol-msg-box");
+      if (msgBox && data.message) {
+        msgBox.style.color = "var(--ok)";
+        msgBox.textContent = data.message;
+      }
+    } else {
+      showToast(data.error || "操作失败");
+    }
+    setTimeout(fetchOpenListStatus, 600);
+    setTimeout(fetchStatus, 1200);
+  } catch {
+    showToast("网络请求异常");
+  }
+}
+
 async function pullClipboard(silent = false) {
   try {
     const res = await fetch("/api/clipboard?t=" + Date.now());
@@ -431,6 +517,28 @@ function bindEvents() {
     showToast("已触发后台存储扫描");
     await fetch("/api/storage/rescan", { method: "POST" }).catch(() => null);
     setTimeout(fetchStatus, 1000);
+  });
+
+  // OpenList built-in manager
+  document.getElementById("btn-ol-start")?.addEventListener("click", () => openlistAction("/api/openlist/start"));
+  document.getElementById("btn-ol-stop")?.addEventListener("click", () => openlistAction("/api/openlist/stop"));
+  document.getElementById("btn-ol-restart")?.addEventListener("click", () => openlistAction("/api/openlist/restart"));
+  document.getElementById("btn-ol-install")?.addEventListener("click", () => {
+    const mirror = document.getElementById("input-ol-mirror")?.value.trim() || "";
+    openlistAction("/api/openlist/install", { mirror_prefix: mirror });
+  });
+  document.getElementById("btn-ol-setpass")?.addEventListener("click", () => {
+    const pw = document.getElementById("input-ol-admin-pass")?.value || "";
+    openlistAction("/api/openlist/password", { password: pw });
+  });
+  document.getElementById("chk-ol-autostart")?.addEventListener("change", async (e) => {
+    const mirror = document.getElementById("input-ol-mirror")?.value.trim() || "";
+    const res = await fetch("/api/openlist/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto_start: !!e.target.checked, mirror_prefix: mirror }),
+    }).catch(() => null);
+    if (res?.ok) showToast("OpenList 开机自启配置已保存");
   });
 
   // Clipboard

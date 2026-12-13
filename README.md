@@ -1,7 +1,7 @@
 # 口袋 NAS · PocketNAS Pro
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v4.1.0-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Release-v4.2.0-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/Architecture-ARM64%20Zero--GC-green?style=flat-square" alt="Architecture" />
   <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20Magisk%20%7C%20APatch-blueviolet?style=flat-square" alt="Root" />
@@ -96,9 +96,15 @@ PocketNAS Pro 定位为轻量级 NAS 控制中枢与原生 FTP/监控守护核�
 
 ## 📥 安装与使用指南
 
-### 1. 刷入模块
-1. 下载最新的 `PocketNAS-Pro-v4.1.0.zip` 安装包；
-2. 在 **KernelSU / Magisk / APatch** 管理器中刷入模块并重启手机。
+### 1. 刷入模块（提供 Lite / Full 双版本任选）
+前往 [GitHub Releases](https://github.com/ruiRun0916/PocketNAS/releases/latest) 按需下载对应安装包：
+
+| 版本 | 文件名 | 特点与适用人群 |
+| :--- | :--- | :--- |
+| **Lite 极简版（推荐）** | `PocketNAS-Pro-v4.2.0-Lite.zip` (~680 KB) | 极致轻量；控制台支持**一键在线下载/升级内置 OpenList**，也完美兼容已安装的 AListLite |
+| **Full 全量离线版** | `PocketNAS-Pro-v4.2.0-Full.zip` (~56 MB) | 预置官方最新 OpenList ARM64 内核，刷入重启即开机自动拉起 `:5244`，离线开箱即用 |
+
+在 **KernelSU / Magisk / APatch** 管理器中刷入对应 `.zip` 并重启手机即可。OpenList 配置与数据库持久化保存在 `/data/adb/pocket_nas_data/openlist`，升级模块不丢失数据。
 
 ### 2. 快速进入控制台
 * 在管理器模块列表中点击 **「执行 / Action」**：自动复制 WebDAV 链接（优先识别星空组网 IP）并拉起浏览器打开控制台；

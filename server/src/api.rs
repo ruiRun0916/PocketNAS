@@ -1,6 +1,7 @@
 use crate::charge_limit::ChargeLimiter;
-use crate::config::{Config, FtpAuthConfig, UiConfig, save_config_atomic};
+use crate::config::{Config, FtpAuthConfig, OpenListConfig, UiConfig, save_config_atomic};
 use crate::hardware::StaticHardwareInfo;
+use crate::openlist::OpenListManager;
 use crate::services::{ServiceDefinition, ServiceMonitor};
 use crate::storage::StorageScanner;
 use crate::telemetry::{self, TelemetryEngine};
@@ -42,6 +43,7 @@ pub struct AppState {
     pub log_path: PathBuf,
     pub ftp_auth_live: Arc<RwLock<FtpAuthConfig>>,
     pub charge_limiter: Arc<ChargeLimiter>,
+    pub openlist: Arc<OpenListManager>,
     pub telemetry: Arc<TelemetryEngine>,
     pub storage: Arc<StorageScanner>,
     pub services: Arc<ServiceMonitor>,
@@ -101,6 +103,14 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .delete(api_delete_service),
         )
         .route("/api/clipboard", get(api_get_clipboard).post(api_set_clipboard))
+        .route("/api/openlist/status", get(api_openlist_status))
+        .route("/api/openlist/start", post(api_openlist_start))
+        .route("/api/openlist/stop", post(api_openlist_stop))
+        .route("/api/openlist/restart", post(api_openlist_restart))
+        .route("/api/openlist/install", post(api_openlist_install))
+        .route("/api/openlist/password", post(api_openlist_password))
+        .route("/api/openlist/config", put(api_openlist_config))
+        .route("/api/openlist/logs", get(api_openlist_logs))
         .route("/api/logs", get(api_get_logs))
         .route("/api/system/restart", post(api_system_restart))
         .route("/api/system/reboot", post(api_system_reboot))
@@ -459,6 +469,131 @@ async fn api_set_clipboard(
     no_cache_json(
         StatusCode::OK,
         serde_json::to_string(&next).unwrap_or_default(),
+    )
+}
+
+async fn api_openlist_status(State(state): State<Arc<AppState>>) -> Response {
+    let st = state.openlist.status().await;
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::to_string(&st).unwrap_or_default(),
+    )
+}
+
+async fn api_openlist_start(State(state): State<Arc<AppState>>) -> Response {
+    match state.openlist.start().await {
+        Ok(msg) => no_cache_json(
+            StatusCode::OK,
+            serde_json::json!({"status":"ok","message":msg}).to_string(),
+        ),
+        Err(e) => no_cache_json(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"error":e}).to_string(),
+        ),
+    }
+}
+
+async fn api_openlist_stop(State(state): State<Arc<AppState>>) -> Response {
+    match state.openlist.stop().await {
+        Ok(msg) => no_cache_json(
+            StatusCode::OK,
+            serde_json::json!({"status":"ok","message":msg}).to_string(),
+        ),
+        Err(e) => no_cache_json(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"error":e}).to_string(),
+        ),
+    }
+}
+
+async fn api_openlist_restart(State(state): State<Arc<AppState>>) -> Response {
+    match state.openlist.restart().await {
+        Ok(msg) => no_cache_json(
+            StatusCode::OK,
+            serde_json::json!({"status":"ok","message":msg}).to_string(),
+        ),
+        Err(e) => no_cache_json(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"error":e}).to_string(),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct OpenListInstallReq {
+    #[serde(default)]
+    mirror_prefix: String,
+}
+
+async fn api_openlist_install(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<OpenListInstallReq>,
+) -> Response {
+    let mirror = if !req.mirror_prefix.trim().is_empty() {
+        req.mirror_prefix.trim().to_string()
+    } else {
+        state.config.read().await.openlist.mirror_prefix.clone()
+    };
+    match state.openlist.trigger_install_or_upgrade(mirror) {
+        Ok(()) => no_cache_json(
+            StatusCode::OK,
+            r#"{"status":"ok","message":"已开始后台下载并安装 OpenList (ARM64)"}"#.into(),
+        ),
+        Err(e) => no_cache_json(
+            StatusCode::CONFLICT,
+            serde_json::json!({"error":e}).to_string(),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct OpenListPassReq {
+    #[serde(default)]
+    password: String,
+}
+
+async fn api_openlist_password(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<OpenListPassReq>,
+) -> Response {
+    match state.openlist.set_admin_password(&req.password).await {
+        Ok(msg) => no_cache_json(
+            StatusCode::OK,
+            serde_json::json!({"status":"ok","message":msg}).to_string(),
+        ),
+        Err(e) => no_cache_json(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"error":e}).to_string(),
+        ),
+    }
+}
+
+async fn api_openlist_config(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<OpenListConfig>,
+) -> Response {
+    {
+        let mut cfg = state.config.write().await;
+        cfg.openlist = req.clone();
+        if let Err(e) = save_config_atomic(&cfg, &state.config_path) {
+            return no_cache_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                serde_json::json!({"error":e.to_string()}).to_string(),
+            );
+        }
+    }
+    state.openlist.update_config(req).await;
+    no_cache_json(
+        StatusCode::OK,
+        r#"{"status":"ok","message":"OpenList 托管配置已保存"}"#.into(),
+    )
+}
+
+async fn api_openlist_logs(State(state): State<Arc<AppState>>) -> Response {
+    let (path, lines, content) = state.openlist.read_logs().await;
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::json!({"path": path, "lines": lines, "content": content}).to_string(),
     )
 }
 

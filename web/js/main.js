@@ -1,4 +1,6 @@
 import { drawCpuChart, drawNetChart } from "./charts.js";
+import { initFileBrowserEvents, loadFileList } from "./files.js";
+import { generateQrSvg } from "./qrcode.js";
 import {
   renderRemoteAccessTab,
   renderServicesLists,
@@ -10,6 +12,7 @@ import { getEffectiveStarIP, isSmbVisible, state } from "./state.js";
 import { copyText, parseSpeedToKB, setText, showToast } from "./utils.js";
 
 let pollTimer = null;
+let eventSource = null;
 let failStreak = 0;
 
 const TAB_TITLES = {
@@ -60,6 +63,7 @@ function switchTab(tabId) {
       drawNetChart();
     }, 30);
   } else if (tabId === "tab-files") {
+    loadFileList();
     fetchOpenListStatus();
     pullClipboard(true);
   } else if (tabId === "tab-system") {
@@ -227,15 +231,20 @@ async function fetchStatus() {
     return;
   }
   if (res.status === 401) {
+    disconnectSse();
     document.getElementById("auth-overlay")?.classList.add("show");
     return;
   }
   if (!res.ok) return;
 
+  const data = await res.json();
+  applyStatusSnapshot(data);
+}
+
+function applyStatusSnapshot(data) {
+  if (!data) return;
   failStreak = 0;
   setOnlineUI(true);
-
-  const data = await res.json();
   state.latestStatus = data;
 
   if (data.network?.ip && data.network.ip !== "127.0.0.1") {
@@ -255,7 +264,7 @@ async function fetchStatus() {
   setText("chip-soc-val", socName);
   setText("chip-os-val", data.device?.android_version || data.system || "Android");
   setText("sidebar-device", data.device?.market_name || data.device?.model || "Android NAS");
-  setText("sidebar-power-mode", data.power_mode || "active");
+  setText("sidebar-power-mode", state.sseConnected ? "sse" : data.power_mode || "active");
   if (data.time) setText("last-update", data.time.split(" ")[1] || data.time);
   setText("net-ip-tag", state.currentIP);
   setText("uptime-val", data.uptime || "--");
@@ -355,15 +364,94 @@ async function fetchStatus() {
   }
 }
 
+function stopPolling() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function disconnectSse() {
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  state.sseConnected = false;
+}
+
+function connectSse() {
+  if (typeof EventSource === "undefined" || document.hidden) return false;
+  disconnectSse();
+  stopPolling();
+
+  try {
+    const es = new EventSource("/api/events");
+    eventSource = es;
+
+    es.onopen = () => {
+      state.sseConnected = true;
+      setText("sidebar-power-mode", "sse");
+      stopPolling();
+    };
+
+    es.addEventListener("status", (ev) => {
+      if (state.isSpeedtesting) return;
+      try {
+        const data = JSON.parse(ev.data);
+        applyStatusSnapshot(data);
+      } catch {}
+    });
+
+    es.onerror = () => {
+      state.sseConnected = false;
+      setText("sidebar-power-mode", "poll");
+      if (!pollTimer) pollStep();
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function startTelemetry() {
+  if (!connectSse()) {
+    pollStep();
+  }
+}
+
 async function pollStep() {
+  if (state.sseConnected) {
+    stopPolling();
+    return;
+  }
   if (!state.isFetching && !state.isSpeedtesting) {
     state.isFetching = true;
     await fetchStatus().catch(() => null);
     state.isFetching = false;
   }
+  if (state.sseConnected) return;
   const refreshSec = state.currentConfig?.refresh_seconds || 2;
   const interval = document.hidden ? 6000 : refreshSec * 1000;
   pollTimer = setTimeout(pollStep, interval);
+}
+
+function openQrModal(title, url) {
+  if (!url) return;
+  const svg = generateQrSvg(url, 212);
+  if (!svg) {
+    showToast("地址过长，无法生成二维码");
+    return;
+  }
+  setText("qr-modal-title", title ? `${title} · 扫码直连` : "扫码直连");
+  setText("qr-modal-url", url);
+  const box = document.getElementById("qr-svg-container");
+  if (box) box.innerHTML = svg;
+  const copyBtn = document.getElementById("btn-qr-copy");
+  if (copyBtn) {
+    copyBtn.setAttribute("data-copy", url);
+    copyBtn.setAttribute("data-label", title || "链接");
+  }
+  document.getElementById("modal-qr")?.classList.add("show");
 }
 
 async function fetchOpenListStatus() {
@@ -730,8 +818,7 @@ function bindEvents() {
       document.getElementById("auth-overlay")?.classList.remove("show");
       await loadBackendConfig();
       renderRemoteAccessTab(true);
-      if (pollTimer) clearTimeout(pollTimer);
-      pollStep();
+      startTelemetry();
     } else {
       if (errEl) {
         errEl.textContent = "密码不正确，请重试";
@@ -741,8 +828,26 @@ function bindEvents() {
   });
 
   document.getElementById("btn-logout")?.addEventListener("click", async () => {
+    disconnectSse();
+    stopPolling();
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     document.getElementById("auth-overlay")?.classList.add("show");
+  });
+
+  document.getElementById("btn-qr-console")?.addEventListener("click", () => {
+    const host = getEffectiveStarIP() || state.currentIP;
+    const port = state.currentConfig.port || 8080;
+    openQrModal("NAS 控制台", `http://${host}:${port}`);
+  });
+
+  // Pause SSE when browser tab is hidden so the Android phone can enter Deep Eco Sleep
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      disconnectSse();
+      stopPolling();
+    } else {
+      startTelemetry();
+    }
   });
 
   // Delegated click handler (tap URL or buttons)
@@ -752,6 +857,8 @@ function bindEvents() {
     const action = el.getAttribute("data-action");
     if (action === "copy") {
       copyText(el.getAttribute("data-copy") || "", el.getAttribute("data-label") || "内容");
+    } else if (action === "qr") {
+      openQrModal(el.getAttribute("data-label") || "", el.getAttribute("data-url") || "");
     } else if (action === "edit-link") {
       const id = el.getAttribute("data-id");
       const target = (state.currentConfig.ui?.remote_access?.custom_links || []).find((l) => l.id === id);
@@ -794,10 +901,11 @@ function switchProvider(provider) {
 document.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   bindEvents();
+  initFileBrowserEvents();
   const authed = await checkAuthAndBoot();
   if (authed) {
     await loadBackendConfig();
     renderRemoteAccessTab(true);
-    pollStep();
+    startTelemetry();
   }
 });

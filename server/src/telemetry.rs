@@ -11,10 +11,10 @@ use std::ffi::CStr;
 use std::fs;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tokio::sync::{Notify, RwLock};
+use tokio::sync::{Notify, RwLock, broadcast};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct StorageInfo {
@@ -115,7 +115,20 @@ pub struct StatusSnapshot {
 pub struct TelemetryEngine {
     snapshot: RwLock<StatusSnapshot>,
     last_access_epoch: AtomicU64,
+    sse_clients: AtomicUsize,
     wake_notify: Notify,
+    tx: broadcast::Sender<Arc<StatusSnapshot>>,
+}
+
+pub struct SseClientGuard {
+    engine: Arc<TelemetryEngine>,
+}
+
+impl Drop for SseClientGuard {
+    fn drop(&mut self) {
+        self.engine.sse_clients.fetch_sub(1, Ordering::AcqRel);
+        self.engine.last_access_epoch.store(now_epoch(), Ordering::Relaxed);
+    }
 }
 
 impl TelemetryEngine {
@@ -217,10 +230,13 @@ impl TelemetryEngine {
             time: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         };
 
+        let (tx, _rx) = broadcast::channel(8);
         let engine = Arc::new(Self {
             snapshot: RwLock::new(initial),
             last_access_epoch: AtomicU64::new(now_epoch()),
+            sse_clients: AtomicUsize::new(0),
             wake_notify: Notify::new(),
+            tx,
         });
 
         let bg = Arc::clone(&engine);
@@ -235,8 +251,9 @@ impl TelemetryEngine {
             let mut tick: u64 = 0;
 
             loop {
+                let active_sse = bg.sse_clients.load(Ordering::Acquire);
                 let idle_secs = now_epoch().saturating_sub(bg.last_access_epoch.load(Ordering::Relaxed));
-                let is_eco = idle_secs > 30;
+                let is_eco = active_sse == 0 && idle_secs > 30;
                 let now = Instant::now();
                 let elapsed = now.duration_since(prev_time).as_secs_f64().max(0.2);
 
@@ -371,6 +388,9 @@ impl TelemetryEngine {
                     if let Some(st) = storage_basic {
                         snap.storage = st;
                     }
+                    if bg.tx.receiver_count() > 0 {
+                        let _ = bg.tx.send(Arc::new(snap.clone()));
+                    }
                 }
 
                 tick = tick.wrapping_add(1);
@@ -400,6 +420,23 @@ impl TelemetryEngine {
             self.wake_notify.notify_one();
         }
         self.snapshot.read().await.clone()
+    }
+
+    pub async fn subscribe_sse(
+        self: &Arc<Self>,
+    ) -> (StatusSnapshot, broadcast::Receiver<Arc<StatusSnapshot>>, SseClientGuard) {
+        let prev_clients = self.sse_clients.fetch_add(1, Ordering::AcqRel);
+        let now = now_epoch();
+        let prev_access = self.last_access_epoch.swap(now, Ordering::Relaxed);
+        if prev_clients == 0 || now.saturating_sub(prev_access) > 30 {
+            self.wake_notify.notify_one();
+        }
+        let rx = self.tx.subscribe();
+        let initial = self.snapshot.read().await.clone();
+        let guard = SseClientGuard {
+            engine: Arc::clone(self),
+        };
+        (initial, rx, guard)
     }
 }
 

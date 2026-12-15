@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PocketNAS Pro · 控制台</title>
-  <link rel="stylesheet" href="style.css?v=421">
+  <link rel="stylesheet" href="style.css?v=430">
 </head>
 <body>
 
@@ -44,7 +44,7 @@
           </div>
           <div>
             <div class="brand-title">PocketNAS Pro</div>
-            <div class="brand-meta" id="sidebar-version">v4.2.1 · Rust</div>
+            <div class="brand-meta" id="sidebar-version">v4.3.0-beta.1 · Rust</div>
           </div>
         </div>
 
@@ -53,7 +53,7 @@
             <span class="dot ok" id="sidebar-online-dot"></span>
             <span class="device-pill-name" id="sidebar-device">Android NAS</span>
           </div>
-          <span class="mono" style="font-size:10.5px; color:var(--fg-dim);" id="sidebar-power-mode">active</span>
+          <span class="mono" style="font-size:10.5px; color:var(--fg-dim);" id="sidebar-power-mode">sse</span>
         </div>
       </div>
 
@@ -104,6 +104,7 @@
         </div>
         <div class="topbar-right">
           <button class="btn btn-sm" id="btn-logout" style="display:none;">锁定</button>
+          <button class="btn btn-sm" id="btn-qr-console" title="扫码在手机/平板打开控制台">扫码</button>
           <button class="btn btn-sm desktop-only" id="btn-copy-webdav">复制 WebDAV</button>
           <button class="btn btn-sm btn-primary desktop-only" id="btn-copy-ftp">复制 FTP</button>
           <button class="btn btn-icon mobile-only" id="btn-mobile-theme" title="切换主题">
@@ -315,7 +316,35 @@
             <div class="item-list" id="files-services-list"></div>
           </div>
 
-          <!-- 2. 内置 OpenList 引擎托管（主控制栏精简，高级设置折叠收起） -->
+          <!-- 2. 轻量内置 Web 文件快传浏览器 (零内存流式传输 · 移动端零横向滚动) -->
+          <div class="panel" id="fm-panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">Web 文件快传</div>
+                <div class="panel-desc mono" id="fm-root-desc">免装客户端直连浏览、流式上传与下载（支持拖拽文件到此面板）</div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <input type="file" id="fm-file-input" multiple style="display:none;">
+                <button class="btn btn-sm" id="btn-fm-refresh">刷新</button>
+                <button class="btn btn-sm" id="btn-fm-mkdir">新建目录</button>
+                <button class="btn btn-sm btn-primary" id="btn-fm-upload">上传文件</button>
+              </div>
+            </div>
+            <div class="fm-bar">
+              <div class="fm-breadcrumbs" id="fm-breadcrumbs">
+                <button class="fm-crumb active" data-fm-dir="/">根目录</button>
+              </div>
+            </div>
+            <div class="fm-upload-progress" id="fm-upload-progress" style="display:none;">
+              <div class="mono" style="font-size:11.5px; color:var(--fg-muted);" id="fm-upload-label">上传中...</div>
+              <div class="bar-track"><div class="bar-fill info" id="fm-upload-fill" style="width:0%"></div></div>
+            </div>
+            <div class="item-list" id="fm-list" style="max-height:380px; overflow-y:auto;">
+              <div style="text-align:center; color:var(--fg-dim); padding:18px; font-size:12.5px;">正在加载目录...</div>
+            </div>
+          </div>
+
+          <!-- 3. 内置 OpenList 引擎托管（主控制栏精简，高级设置折叠收起） -->
           <div class="panel">
             <div class="panel-head">
               <div>
@@ -709,8 +738,26 @@
     </div>
   </div>
 
+  <!-- ================= 弹窗: 扫码直连二维码 ================= -->
+  <div class="modal-mask" id="modal-qr">
+    <div class="modal-card" style="max-width:340px;">
+      <div class="panel-head">
+        <span class="panel-title" id="qr-modal-title">扫码直连</span>
+        <button class="btn btn-sm" data-close-modal="modal-qr">关闭</button>
+      </div>
+      <div class="panel-body" style="display:flex; flex-direction:column; align-items:center; gap:12px;">
+        <div class="qr-frame" id="qr-svg-container"></div>
+        <code class="qr-url-box" id="qr-modal-url">--</code>
+        <div style="display:flex; width:100%; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn" data-close-modal="modal-qr">关闭</button>
+          <button type="button" class="btn btn-primary" id="btn-qr-copy" data-action="copy" data-copy="" data-label="链接">复制地址</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"><span id="toast-text"></span></div>
 
-  <script type="module" src="js/main.js?v=421"></script>
+  <script type="module" src="js/main.js?v=430"></script>
 </body>
 </html>

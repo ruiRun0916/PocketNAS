@@ -2,6 +2,7 @@ mod api;
 mod battery;
 mod charge_limit;
 mod config;
+mod files;
 mod ftp;
 mod hardware;
 mod openlist;
@@ -164,6 +165,7 @@ async fn main() {
         config: shared_config,
         config_path: config_path.clone(),
         log_path,
+        storage_root: storage_path.clone(),
         ftp_auth_live,
         charge_limiter,
         openlist: openlist_mgr,

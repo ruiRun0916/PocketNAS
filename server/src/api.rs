@@ -1,5 +1,6 @@
 use crate::charge_limit::ChargeLimiter;
 use crate::config::{Config, FtpAuthConfig, OpenListConfig, UiConfig, save_config_atomic};
+use crate::files;
 use crate::hardware::StaticHardwareInfo;
 use crate::openlist::OpenListManager;
 use crate::services::{ServiceDefinition, ServiceMonitor};
@@ -10,7 +11,7 @@ use axum::extract::{Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use bytes::Bytes;
 use chrono::Local;
@@ -23,8 +24,8 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use tokio::sync::RwLock;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::{RwLock, broadcast, mpsc};
 
 #[derive(Embed)]
 #[folder = "../web"]
@@ -41,6 +42,7 @@ pub struct AppState {
     pub config: Arc<RwLock<Config>>,
     pub config_path: PathBuf,
     pub log_path: PathBuf,
+    pub storage_root: PathBuf,
     pub ftp_auth_live: Arc<RwLock<FtpAuthConfig>>,
     pub charge_limiter: Arc<ChargeLimiter>,
     pub openlist: Arc<OpenListManager>,
@@ -51,6 +53,18 @@ pub struct AppState {
     pub auth_tokens: Arc<RwLock<HashSet<String>>>,
     pub external_web_dir: Option<PathBuf>,
     pub speedtest_busy: Arc<AtomicBool>,
+}
+
+struct SseBytesStream {
+    rx: mpsc::Receiver<Result<Bytes, std::io::Error>>,
+}
+
+impl Stream for SseBytesStream {
+    type Item = Result<Bytes, std::io::Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.rx.poll_recv(cx)
+    }
 }
 
 struct SpeedtestSlotGuard {
@@ -85,9 +99,15 @@ impl Stream for ZeroCopyChunkStream {
 pub fn build_router(state: Arc<AppState>) -> Router {
     let protected_api = Router::new()
         .route("/api/status", get(api_status))
+        .route("/api/events", get(api_events))
         .route("/api/hardware", get(api_hardware))
         .route("/api/storage/categories", get(api_storage_categories))
         .route("/api/storage/rescan", post(api_storage_rescan))
+        .route("/api/files/list", get(files::api_files_list))
+        .route("/api/files/download", get(files::api_files_download))
+        .route("/api/files/upload", post(files::api_files_upload))
+        .route("/api/files/mkdir", post(files::api_files_mkdir))
+        .route("/api/files", delete(files::api_files_delete))
         .route(
             "/api/config",
             get(api_get_config)
@@ -270,6 +290,65 @@ async fn api_status(State(state): State<Arc<AppState>>) -> Response {
             serde_json::json!({"error": e.to_string()}).to_string(),
         ),
     }
+}
+
+async fn api_events(State(state): State<Arc<AppState>>) -> Response {
+    let (initial, mut bcast_rx, guard) = state.telemetry.subscribe_sse().await;
+    let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(8);
+
+    tokio::spawn(async move {
+        let _guard = guard;
+        if let Ok(json) = serde_json::to_string(&initial) {
+            let frame = format!("retry: 3000\nevent: status\ndata: {json}\n\n");
+            if tx.send(Ok(Bytes::from(frame))).await.is_err() {
+                return;
+            }
+        }
+
+        let mut keepalive = tokio::time::interval(Duration::from_secs(25));
+        keepalive.tick().await;
+
+        loop {
+            tokio::select! {
+                res = bcast_rx.recv() => {
+                    match res {
+                        Ok(snap) => {
+                            if let Ok(json) = serde_json::to_string(&*snap) {
+                                let frame = format!("event: status\ndata: {json}\n\n");
+                                if tx.send(Ok(Bytes::from(frame))).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+                _ = keepalive.tick() => {
+                    if tx.send(Ok(Bytes::from_static(b": keepalive\n\n"))).await.is_err() {
+                        break;
+                    }
+                }
+                _ = tx.closed() => break,
+            }
+        }
+    });
+
+    let mut resp = Response::new(Body::from_stream(SseBytesStream { rx }));
+    let h = resp.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream; charset=utf-8"),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+    );
+    h.insert(
+        header::HeaderName::from_static("x-accel-buffering"),
+        HeaderValue::from_static("no"),
+    );
+    resp
 }
 
 async fn api_hardware(State(state): State<Arc<AppState>>) -> Response {

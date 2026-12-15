@@ -1,8 +1,10 @@
-VERSION := v4.2.1
+VERSION := v4.3.0-beta.1
 ANDROID_API := 28
 ANDROID_TARGET := aarch64-linux-android
-NDK_DIR ?= $(shell ls -d $(HOME)/Library/Android/sdk/ndk/* 2>/dev/null | tail -n 1)
-NDK_BIN := $(NDK_DIR)/toolchains/llvm/prebuilt/darwin-x86_64/bin
+UNAME_S := $(shell uname -s)
+NDK_HOST := $(if $(filter Darwin,$(UNAME_S)),darwin-x86_64,linux-x86_64)
+NDK_DIR ?= $(firstword $(ANDROID_NDK_LATEST_HOME) $(ANDROID_NDK_HOME) $(shell ls -d $(HOME)/Library/Android/sdk/ndk/* 2>/dev/null | tail -n 1))
+NDK_BIN := $(NDK_DIR)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin
 ANDROID_CC := $(NDK_BIN)/aarch64-linux-android$(ANDROID_API)-clang
 OPENLIST_BIN ?= /tmp/openlist_dl/openlist
 

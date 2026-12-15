@@ -95,6 +95,7 @@ function buildServiceRow(s, { showResources = false, showDelete = false } = {}) 
         <div class="item-url" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}" title="点击复制">${escapeHtml(url)}</div>
       </div>
       <div class="item-actions">
+        <button class="btn btn-sm" data-action="qr" data-url="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">扫码</button>
         <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">复制</button>
         ${s.web ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">打开</a>` : ""}
         ${showDelete && !s.builtin ? `<button class="btn btn-sm btn-danger" data-action="delete-service" data-id="${escapeHtml(s.id)}">删除</button>` : ""}
@@ -205,6 +206,7 @@ function renderRemoteEndpoints(ipVal, placeholder) {
           <div class="item-url" data-action="copy" data-copy="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">${escapeHtml(ep.url)}</div>
         </div>
         <div class="item-actions">
+          ${isSet ? `<button class="btn btn-sm" data-action="qr" data-url="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">扫码</button>` : ""}
           <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">复制</button>
           ${ep.open && isSet ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(ep.url)}" target="_blank" rel="noopener">打开</a>` : ""}
         </div>
@@ -241,6 +243,7 @@ function renderCustomLinks(links) {
             <div class="item-url" data-action="copy" data-copy="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">${escapeHtml(realUrl)}</div>
           </div>
           <div class="item-actions">
+            <button class="btn btn-sm" data-action="qr" data-url="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">扫码</button>
             <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">复制</button>
             <a class="btn btn-sm btn-primary" href="${escapeHtml(realUrl)}" target="_blank" rel="noopener">打开</a>
             <button class="btn btn-sm" data-action="edit-link" data-id="${escapeHtml(item.id)}">编辑</button>

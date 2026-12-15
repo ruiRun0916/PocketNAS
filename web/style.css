@@ -992,3 +992,78 @@ details.disclosure[open] summary { border-bottom: 1px solid var(--border); color
     text-align: center;
   }
 }
+
+/* ================= Web File Manager & QR Modal (v4.3.0) ================= */
+.fm-bar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.fm-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+
+.fm-crumb {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--fg-muted);
+  transition: background 0.12s, color 0.12s;
+}
+.fm-crumb:hover { background: var(--surface-hover); color: var(--fg); }
+.fm-crumb.active { color: var(--fg); font-weight: 600; }
+.fm-sep { color: var(--fg-dim); user-select: none; }
+
+.fm-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
+}
+.fm-entry-btn svg { color: var(--fg-dim); flex-shrink: 0; }
+.fm-dir { font-weight: 500; }
+.fm-dir:hover span { text-decoration: underline; }
+
+.fm-upload-progress {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-2);
+}
+
+#fm-panel.fm-dragover {
+  border-color: var(--info);
+  box-shadow: inset 0 0 0 1px var(--info);
+}
+
+.qr-frame {
+  padding: 10px;
+  background: #ffffff;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qr-frame svg { display: block; }
+
+.qr-url-box {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  word-break: break-all;
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--fg-muted);
+}

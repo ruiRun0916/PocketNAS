@@ -1,4 +1,5 @@
-import { drawCpuChart, drawNetChart } from "./charts.js";
+import { drawCpuChart, drawNetChart, initChartInteractions } from "./charts.js";
+import { initCommandPalette } from "./command.js";
 import { initFileBrowserEvents, loadFileList } from "./files.js";
 import { generateQrSvg } from "./qrcode.js";
 import {
@@ -42,8 +43,8 @@ function setOnlineUI(online) {
   document.getElementById("offline-banner")?.classList.toggle("show", !online);
   const d1 = document.getElementById("sidebar-online-dot");
   const d2 = document.getElementById("mobile-online-dot");
-  if (d1) d1.className = online ? "dot ok" : "dot err";
-  if (d2) d2.className = online ? "dot ok mobile-only" : "dot err mobile-only";
+  if (d1) d1.className = online ? "dot ok live" : "dot err";
+  if (d2) d2.className = online ? "dot ok live mobile-only" : "dot err mobile-only";
 }
 
 function switchTab(tabId) {
@@ -271,12 +272,20 @@ function applyStatusSnapshot(data) {
 
   if (data.storage) {
     const pct = parseFloat(data.storage.percent) || 0;
-    setText("storage-pct-badge", `${data.storage.percent || "--"}%`);
+    const stTone = pct >= 92 ? "err" : pct >= 80 ? "warn" : "info";
+    const stBadge = document.getElementById("storage-pct-badge");
+    if (stBadge) {
+      stBadge.textContent = `${data.storage.percent || "--"}%`;
+      stBadge.className = pct >= 92 ? "badge err" : pct >= 80 ? "badge warn" : "badge";
+    }
     setText("storage-used", data.storage.used || "--");
     setText("storage-total", data.storage.total || "--");
     setText("storage-free", data.storage.free || "--");
     const stBar = document.getElementById("storage-bar-fill");
-    if (stBar) stBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    if (stBar) {
+      stBar.className = `bar-fill ${stTone}`;
+      stBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    }
   }
   if (data.storage_categories) {
     renderStorageCategories(data.storage_categories, data.storage);
@@ -295,6 +304,8 @@ function applyStatusSnapshot(data) {
     }
     const batBar = document.getElementById("bat-bar-fill");
     if (batBar) {
+      const batTone = !Number.isFinite(lvlNum) ? "ok" : lvlNum < 15 ? "err" : lvlNum < 30 ? "warn" : "ok";
+      batBar.className = `bar-fill ${batTone}`;
       batBar.style.width = Number.isFinite(lvlNum) ? `${Math.min(100, Math.max(0, lvlNum))}%` : "0%";
     }
   }
@@ -327,10 +338,24 @@ function applyStatusSnapshot(data) {
 
   const cpuUsage = Number(data.cpu?.usage || 0);
   setText("cpu-val-sub", `${cpuUsage}%`);
-  setText("cpu-temp-badge", `${data.temperature?.cpu || "--"}°C`);
+  const cpuTempNum = parseFloat(data.temperature?.cpu);
+  const cpuTempBadge = document.getElementById("cpu-temp-badge");
+  if (cpuTempBadge) {
+    cpuTempBadge.textContent = `${data.temperature?.cpu || "--"}°C`;
+    cpuTempBadge.className =
+      Number.isFinite(cpuTempNum) && cpuTempNum >= 70
+        ? "badge err"
+        : Number.isFinite(cpuTempNum) && cpuTempNum >= 55
+          ? "badge warn"
+          : "badge";
+  }
   setText("loadavg-text", `负载: ${data.loadavg || "--"}`);
   const cpuBar = document.getElementById("cpu-bar-fill");
-  if (cpuBar) cpuBar.style.width = `${Math.min(100, Math.max(0, cpuUsage))}%`;
+  if (cpuBar) {
+    const cpuTone = cpuUsage >= 85 ? "err" : cpuUsage >= 65 ? "warn" : "info";
+    cpuBar.className = `bar-fill ${cpuTone}`;
+    cpuBar.style.width = `${Math.min(100, Math.max(0, cpuUsage))}%`;
+  }
 
   if (data.memory) {
     setText("ram-used", data.memory.used || "--");
@@ -902,6 +927,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   bindEvents();
   initFileBrowserEvents();
+  initChartInteractions();
+  initCommandPalette({
+    switchTab,
+    openQr: openQrModal,
+    toggleTheme,
+    triggerRescan: () => document.getElementById("btn-trigger-rescan")?.click(),
+  });
+
+  // Close any modal when clicking its dimmed backdrop
+  document.querySelectorAll(".modal-mask").forEach((mask) => {
+    mask.addEventListener("click", (e) => {
+      if (e.target === mask) mask.classList.remove("show");
+    });
+  });
+
   const authed = await checkAuthAndBoot();
   if (authed) {
     await loadBackendConfig();

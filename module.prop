@@ -1,6 +1,6 @@
 id=pocket_nas
 name=口袋 NAS · PocketNAS Pro (Rust)
-version=v4.3.0-beta.1
-versionCode=430
+version=v4.3.0-beta.2
+versionCode=431
 author=ruiRun0916
 description=Rust 零 GC 极简低功耗 Android NAS 平台：Axum SSE 实时推送、内置零内存流式 Web 文件快传、纯前端 SVG 扫码直连、内置 OpenList (AList) 托管（Lite/Full 双版）、加固异步 FTP 与防鼓包充电保护。

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PocketNAS Pro · 控制台</title>
-  <link rel="stylesheet" href="style.css?v=430b2">
+  <link rel="stylesheet" href="style.css?v=430">
 </head>
 <body>
 
@@ -44,7 +44,7 @@
           </div>
           <div>
             <div class="brand-title">PocketNAS Pro</div>
-            <div class="brand-meta" id="sidebar-version">v4.3.0-beta.2 · Rust</div>
+            <div class="brand-meta" id="sidebar-version">v4.3.0 · Rust</div>
           </div>
         </div>
 
@@ -87,6 +87,9 @@
 
       <div class="sidebar-foot">
         <button class="btn btn-sm" id="btn-theme-toggle" style="flex:1;">切换深浅</button>
+        <a class="btn btn-sm btn-icon" href="https://github.com/ruiRun0916/PocketNAS" target="_blank" rel="noopener" title="PocketNAS GitHub 仓库">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.08 11.08 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+        </a>
         <button class="btn btn-sm btn-icon" id="btn-refresh-now" title="立即刷新">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
         </button>
@@ -678,6 +681,74 @@
             <div class="item-list" id="services-hub-list" style="border-top:1px solid var(--border);"></div>
           </div>
 
+          <!-- 5. 关于项目与生态原项目官网 / GitHub -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">关于 PocketNAS Pro 与生态原项目</div>
+                <div class="panel-desc">已接入 KernelSU / Magisk / APatch 在线更新推送（update.json）</div>
+              </div>
+              <span class="badge ok">OTA 已启用</span>
+            </div>
+            <div class="item-list">
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-head">
+                    <span class="item-name">PocketNAS Pro (本项目)</span>
+                    <span class="badge">MIT</span>
+                  </div>
+                  <div class="item-desc">Rust 零 GC 极简低功耗 Android NAS 控制台与守护核心</div>
+                </div>
+                <div class="item-actions">
+                  <a class="btn btn-sm" href="https://github.com/ruiRun0916/PocketNAS/releases" target="_blank" rel="noopener">版本更新</a>
+                  <a class="btn btn-sm btn-primary" href="https://github.com/ruiRun0916/PocketNAS" target="_blank" rel="noopener">GitHub</a>
+                </div>
+              </div>
+
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-name">OpenList (AList 社区版)</div>
+                  <div class="item-desc">内置文件列表与 WebDAV (:5244/dav) 挂载引擎</div>
+                </div>
+                <div class="item-actions">
+                  <a class="btn btn-sm" href="https://doc.oplist.org/" target="_blank" rel="noopener">官网文档</a>
+                  <a class="btn btn-sm" href="https://github.com/OpenListTeam/OpenList" target="_blank" rel="noopener">GitHub</a>
+                </div>
+              </div>
+
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-name">AListLite (Android)</div>
+                  <div class="item-desc">Android 独立图形化 OpenList/AList 启动器</div>
+                </div>
+                <div class="item-actions">
+                  <a class="btn btn-sm" href="https://github.com/LeoHaoVIP/AListLiteAndroid" target="_blank" rel="noopener">GitHub</a>
+                </div>
+              </div>
+
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-name">文件闪传 (FastSend)</div>
+                  <div class="item-desc">局域网免装客户端网页相册与文件高速互传 (:2333)</div>
+                </div>
+                <div class="item-actions">
+                  <a class="btn btn-sm" href="https://www.xiaolifaa.com/" target="_blank" rel="noopener">官网</a>
+                </div>
+              </div>
+
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-name">星空组网 (StarVPN) · Tailscale</div>
+                  <div class="item-desc">异地虚拟局域网远程互联方案</div>
+                </div>
+                <div class="item-actions">
+                  <a class="btn btn-sm" href="https://www.starvpn.cn/" target="_blank" rel="noopener">星空组网官网</a>
+                  <a class="btn btn-sm" href="https://tailscale.com/" target="_blank" rel="noopener">Tailscale 官网</a>
+                </div>
+              </div>
+            </div>
+          </div>
+
         </section>
 
       </main>
@@ -781,6 +852,6 @@
 
   <div id="toast" class="toast"><span id="toast-text"></span></div>
 
-  <script type="module" src="js/main.js?v=430b2"></script>
+  <script type="module" src="js/main.js?v=430"></script>
 </body>
 </html>

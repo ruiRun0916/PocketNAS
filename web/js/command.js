@@ -88,6 +88,18 @@ function buildCommandItems() {
         setTimeout(() => document.getElementById("btn-speedtest-run")?.click(), 80);
       },
     },
+    {
+      group: "项目与生态",
+      title: "打开 PocketNAS GitHub 仓库",
+      sub: "https://github.com/ruiRun0916/PocketNAS",
+      run: () => window.open("https://github.com/ruiRun0916/PocketNAS", "_blank", "noopener"),
+    },
+    {
+      group: "项目与生态",
+      title: "查看 GitHub Releases 更新",
+      sub: "https://github.com/ruiRun0916/PocketNAS/releases",
+      run: () => window.open("https://github.com/ruiRun0916/PocketNAS/releases", "_blank", "noopener"),
+    },
   ];
 
   for (const s of state.latestServices || []) {

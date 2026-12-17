@@ -1,4 +1,32 @@
-# 📦 PocketNAS Pro v4.3.0-beta.2 Release Notes (测试版 · UI 审美与交互精雕)
+# 📦 PocketNAS Pro v4.3.0 Release Notes (正式版)
+
+> **版本**：`v4.3.0` (versionCode: `432` · 正式版 · Lite & Full 双版本)  
+> **适用平台**：Android 9+ / API 28+ (KernelSU / Magisk / APatch)  
+> **核心升级**：管理器 OTA 在线更新推送 (`update.json`) · Axum 原生 SSE 实时流 · 零内存流式 Web 文件快传 · 纯前端 SVG 扫码直连 · Beszel/Linear/Vercel 级 UI 精雕
+
+---
+
+### 🔄 1. KernelSU / Magisk / APatch 原生在线更新推送 (`update.json`)
+* **`module.prop` 接入 `updateJson`**：刷入 `v4.3.0` 后，后续每次 GitHub 发布正式版时，KernelSU / Magisk / APatch 管理器均可自动收到更新提示并一键在线更新；
+* **CI 自动同步**：`.github/workflows/release.yml` 在发布正式版 Tag 时自动同步最新版本号、刷机包直链与更新日志至 `update.json`。
+
+### 🔗 2. 控制台内置项目主页与生态原项目导航
+* **设置页新增「关于 PocketNAS Pro 与生态原项目」卡片**：一键直达 PocketNAS GitHub 仓库与 Releases 更新页，并集中收录 **OpenList**、**AListLite (Android)**、**文件闪传 (FastSend)**、**星空组网 (StarVPN)** 与 **Tailscale** 的官网与 GitHub 地址；
+* 桌面端侧边栏底部与 `⌘K` 命令面板同步新增 GitHub 快捷入口。
+
+### ⚡ 3. Axum 原生 SSE 实时推送 + 零内存流式 Web 文件快传 + SVG 扫码直连
+* **原生 SSE (`/api/events`)**：毫秒级实时推送遥测数据，后台标签页自动释放连接恢复 `60s Deep Eco Sleep`，弱网无缝降级 HTTP 轮询；
+* **Web 文件快传**：免装客户端直连手机存储，支持流式上传/拖拽/实时进度条、文件名即时筛选、类型语义 SVG 图标、在线预览与安全删空目录；
+* **纯前端 SVG 扫码直连**：零外部依赖离线生成二维码，覆盖顶栏、服务卡片、异地组网端点与书签。
+
+### 🎨 4. Beszel / Linear / Vercel 级 UI 审美与交互升级
+* **高精度平滑交互图表**：平滑贝塞尔曲线、动态 Y 轴刻度与鼠标/触屏十字准星悬浮读数；
+* **全局 `⌘K` / `Ctrl+K` 命令面板** + `1`–`5` 数字键快速切页 + `Esc`/遮罩点击关闭弹窗；
+* **动态语义健康阈值**：存储、CPU 负载、温度与电量按阈值自动切换状态色，深色卡片顶部 1px 内高光与磨砂吸顶顶栏。
+
+---
+
+## 前序测试版：v4.3.0-beta.2
 
 > **版本**：`v4.3.0-beta.2` (versionCode: `431` · Prerelease · Lite & Full 双版本)  
 > **适用平台**：Android 9+ / API 28+ (KernelSU / Magisk / APatch)  

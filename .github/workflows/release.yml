@@ -93,3 +93,28 @@ jobs:
             PocketNAS-Pro-${{ steps.pkg.outputs.version }}-Lite.zip
             PocketNAS-Pro-${{ steps.pkg.outputs.version }}-Full.zip
             SHA256SUMS.txt
+
+      - name: Sync update.json for KernelSU / Magisk / APatch OTA (stable releases)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.pkg.outputs.prerelease == 'false'
+        run: |
+          VER="${{ steps.pkg.outputs.version }}"
+          VER_CODE=$(grep '^versionCode=' module.prop | cut -d'=' -f2)
+          cat > update.json <<EOF
+          {
+            "version": "${VER}",
+            "versionCode": ${VER_CODE},
+            "zipUrl": "https://github.com/${{ github.repository }}/releases/download/${VER}/PocketNAS-Pro-${VER}-Lite.zip",
+            "changelog": "https://raw.githubusercontent.com/${{ github.repository }}/main/CHANGELOG.md"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          cp update.json /tmp/update.json.new
+          mv /tmp/update.json.new update.json
+          if ! git diff --quiet update.json; then
+            git add update.json
+            git commit -m "chore(ota): update update.json to ${VER} [skip ci]"
+            git push origin main
+          fi

@@ -33,7 +33,7 @@ export const state = {
   lastRemoteSig: "",
   currentConfig: {
     app_name: "PocketNAS Pro",
-    version: "v4.3.0-beta.2",
+    version: "v4.3.0",
     port: 8080,
     ftp_port: 2121,
     ftp_pasv_min: 20000,

@@ -18,10 +18,11 @@ if [ -f "$MODDIR/config/config.json" ]; then
     [ -n "$ALIST_CONF" ] && [ "$ALIST_CONF" -gt 0 ] && ALIST_PORT="$ALIST_CONF"
 fi
 
-# 1. 获取局域网 Wi-Fi IP
+# 1. 获取局域网 Wi-Fi / 有线网卡 IP
 IP=$(ip -4 addr show wlan0 2>/dev/null | grep -o 'inet [0-9.]*' | cut -d' ' -f2 | head -n1)
+[ -z "$IP" ] && IP=$(ip -4 addr show eth0 2>/dev/null | grep -o 'inet [0-9.]*' | cut -d' ' -f2 | head -n1)
 if [ -z "$IP" ]; then
-    IP=$(ip -4 addr show 2>/dev/null | grep -o 'inet [0-9.]*' | grep -v '127.0.0.1' | grep -v '192.168.188.' | cut -d' ' -f2 | head -n1)
+    IP=$(ip -4 addr show 2>/dev/null | grep -o 'inet [0-9.]*' | grep -vE '127\.|192\.168\.188\.|198\.1[89]\.|172\.19\.0\.1|172\.16\.0\.2|169\.254\.' | cut -d' ' -f2 | head -n1)
 fi
 [ -z "$IP" ] && IP="127.0.0.1"
 

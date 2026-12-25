@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#09090b">
   <title>PocketNAS Pro · 控制台</title>
-  <link rel="stylesheet" href="style.css?v=430">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css?v=440">
 </head>
 <body>
 
@@ -44,7 +47,7 @@
           </div>
           <div>
             <div class="brand-title">PocketNAS Pro</div>
-            <div class="brand-meta" id="sidebar-version">v4.3.0 · Rust</div>
+            <div class="brand-meta" id="sidebar-version">v4.4.0 · Rust</div>
           </div>
         </div>
 
@@ -539,7 +542,14 @@
                 <div class="panel-title">守护进程运行日志</div>
                 <div class="panel-desc mono" id="log-path-desc">logs/service.log</div>
               </div>
-              <button class="btn btn-sm" id="btn-refresh-logs">刷新日志</button>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div class="seg-control">
+                  <button class="seg-btn active" id="btn-log-src-service">PocketNAS</button>
+                  <button class="seg-btn" id="btn-log-src-openlist">OpenList</button>
+                </div>
+                <button class="btn btn-sm" id="btn-refresh-logs">刷新</button>
+                <button class="btn btn-sm btn-danger" id="btn-clear-logs">清空</button>
+              </div>
             </div>
             <div class="panel-body">
               <pre class="log-box" id="log-content">正在加载日志...</pre>
@@ -562,7 +572,7 @@
             <div class="panel-head">
               <div>
                 <div class="panel-title">FTP 安全与认证</div>
-                <div class="panel-desc">保存后立即热生效，无需重启；RMD 仅允许删除空目录</div>
+                <div class="panel-desc">保存后立即热生效并踢出旧会话，无需重启；RMD 仅允许删除空目录</div>
               </div>
             </div>
             <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
@@ -594,24 +604,24 @@
               </div>
             </div>
             <div class="panel-foot">
-              <span style="font-size:12px; color:var(--fg-dim);">端口 :2121 · 被动端口池 20000-20050</span>
+              <span style="font-size:12px; color:var(--fg-dim);">端口 :2121 · 被动端口池 20000-20050 · 密码加盐哈希存储</span>
               <button class="btn btn-primary" id="btn-save-ftp">保存 FTP 设置</button>
             </div>
           </div>
 
-          <!-- 2. 智能充电保护 -->
+          <!-- 2. 智能充电与温控保护 -->
           <div class="panel">
             <div class="panel-head">
               <div>
-                <div class="panel-title">智能充电保护 (防电池鼓包)</div>
-                <div class="panel-desc">长期插电当 NAS 推荐开启，自动按阈值停充/复充</div>
+                <div class="panel-title">智能充电与温控保护 (防电池鼓包)</div>
+                <div class="panel-desc">长期插电当 NAS 推荐开启，支持电量阈值与电池高温双保险停充</div>
               </div>
               <span class="badge" id="charge-node-badge">检测中</span>
             </div>
             <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
               <div class="switch-row">
                 <div>
-                  <div class="switch-title">启用充电阈值守护</div>
+                  <div class="switch-title">启用电量与高温停充守护</div>
                   <div class="switch-sub mono" id="charge-node-path">控制节点: --</div>
                 </div>
                 <input type="checkbox" class="toggle" id="chk-charge-limit">
@@ -625,10 +635,18 @@
                   <label for="input-charge-resume">恢复充电电量 (20% ~ 90%)</label>
                   <input type="number" id="input-charge-resume" class="input mono" min="20" max="90" value="50">
                 </div>
+                <div class="field">
+                  <label for="input-charge-temp-max">高温停充阈值 (°C，0 表示关闭)</label>
+                  <input type="number" id="input-charge-temp-max" class="input mono" min="0" max="55" value="42">
+                </div>
+                <div class="field">
+                  <label for="input-charge-temp-resume">降温复充阈值 (°C)</label>
+                  <input type="number" id="input-charge-temp-resume" class="input mono" min="25" max="52" value="36">
+                </div>
               </div>
             </div>
             <div class="panel-foot">
-              <span style="font-size:12px; color:var(--fg-dim);">每 30 秒检查一次电量并写入内核节点</span>
+              <span style="font-size:12px; color:var(--fg-dim);">每 30 秒检查电量与电池温度；服务退出时自动恢复供电</span>
               <button class="btn btn-primary" id="btn-save-charge">保存充电保护</button>
             </div>
           </div>
@@ -655,7 +673,7 @@
               </div>
             </div>
             <div class="panel-foot">
-              <span style="font-size:12px; color:var(--fg-dim);">采用 HttpOnly Cookie 会话校验</span>
+              <span style="font-size:12px; color:var(--fg-dim);">加盐 SHA-256 · CSPRNG HttpOnly 会话 · 防暴力破解锁定</span>
               <button class="btn btn-primary" id="btn-save-webauth">保存访问锁</button>
             </div>
           </div>
@@ -679,6 +697,21 @@
               </div>
             </div>
             <div class="item-list" id="services-hub-list" style="border-top:1px solid var(--border);"></div>
+          </div>
+
+          <!-- 5. 配置备份与迁移 -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">配置备份与迁移</div>
+                <div class="panel-desc">导出或恢复组网 IP、书签、充电保护与 OpenList 配置（自动剔除敏感密码）</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="file" id="input-import-config" accept=".json,application/json" style="display:none;">
+                <button class="btn btn-sm" id="btn-import-config">导入备份</button>
+                <button class="btn btn-sm btn-primary" id="btn-export-config">导出 JSON 备份</button>
+              </div>
+            </div>
           </div>
 
           <!-- 5. 关于项目与生态原项目官网 / GitHub -->
@@ -838,6 +871,21 @@
     </div>
   </div>
 
+  <!-- ================= 弹窗: 页内文件快速预览 ================= -->
+  <div class="modal-mask" id="modal-preview">
+    <div class="modal-card preview-card">
+      <div class="panel-head">
+        <span class="panel-title mono" id="preview-modal-title" style="word-break:break-all;">预览</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <a class="btn btn-sm" id="btn-preview-newtab" href="#" target="_blank" rel="noopener">新标签</a>
+          <a class="btn btn-sm btn-primary" id="btn-preview-download" href="#" download>下载</a>
+          <button class="btn btn-sm" data-close-modal="modal-preview">关闭</button>
+        </div>
+      </div>
+      <div class="preview-body" id="preview-body"></div>
+    </div>
+  </div>
+
   <!-- ================= 弹窗: 命令面板 (⌘K / Ctrl+K) ================= -->
   <div class="modal-mask" id="modal-cmd">
     <div class="modal-card cmd-card">
@@ -852,6 +900,6 @@
 
   <div id="toast" class="toast"><span id="toast-text"></span></div>
 
-  <script type="module" src="js/main.js?v=430"></script>
+  <script type="module" src="js/main.js?v=440"></script>
 </body>
 </html>

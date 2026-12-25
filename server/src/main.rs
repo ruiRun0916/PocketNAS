@@ -2,6 +2,7 @@ mod api;
 mod battery;
 mod charge_limit;
 mod config;
+mod crypto;
 mod files;
 mod ftp;
 mod hardware;
@@ -10,19 +11,19 @@ mod services;
 mod storage;
 mod telemetry;
 
-use api::{AppState, ClipboardData};
+use api::{AppState, ClipboardData, LoginGuard};
 use battery::BatteryProvider;
 use charge_limit::ChargeLimiter;
 use config::{APP_VERSION, load_config};
 use ftp::FtpServerConfig;
 use openlist::OpenListManager;
 use services::ServiceMonitor;
-use std::collections::HashSet;
+use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 use storage::StorageScanner;
-use telemetry::TelemetryEngine;
+use telemetry::{TelemetryEngine, TelemetryParams};
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 
@@ -107,6 +108,21 @@ async fn main() {
         });
 
     let config_path = resolved_cfg_path.unwrap_or_else(|| config_dir.join("config.json"));
+
+    // Auto-migrate legacy plaintext passwords on disk to salted SHA-256 hashes (0600 permissions)
+    let mut migrated_secrets = false;
+    if !cfg.web_auth.password.is_empty() && !crypto::is_hashed(&cfg.web_auth.password) {
+        cfg.web_auth.password = crypto::hash_password(&cfg.web_auth.password);
+        migrated_secrets = true;
+    }
+    if !cfg.ftp_auth.password.is_empty() && !crypto::is_hashed(&cfg.ftp_auth.password) {
+        cfg.ftp_auth.password = crypto::hash_password(&cfg.ftp_auth.password);
+        migrated_secrets = true;
+    }
+    if migrated_secrets {
+        let _ = config::save_config_atomic(&cfg, &config_path);
+    }
+
     let module_root = config_dir
         .parent()
         .map(PathBuf::from)
@@ -137,20 +153,21 @@ async fn main() {
     let ftp_pasv_min = cfg.ftp_pasv_min;
     let ftp_pasv_max = cfg.ftp_pasv_max;
     let ftp_auth_live = Arc::new(RwLock::new(cfg.ftp_auth.clone()));
+    let ftp_auth_gen = Arc::new(AtomicU64::new(1));
     let refresh_seconds = cfg.refresh_seconds;
 
     let shared_config = Arc::new(RwLock::new(cfg));
 
-    let telemetry = TelemetryEngine::start(
-        Arc::clone(&hw_info),
-        Arc::clone(&shared_config),
-        Arc::clone(&storage_scanner),
-        Arc::clone(&service_monitor),
-        Arc::clone(&charge_limiter),
-        battery_provider,
-        storage_path.clone(),
+    let telemetry = TelemetryEngine::start(TelemetryParams {
+        hw: Arc::clone(&hw_info),
+        config: Arc::clone(&shared_config),
+        storage_scanner: Arc::clone(&storage_scanner),
+        service_monitor: Arc::clone(&service_monitor),
+        charge_limiter: Arc::clone(&charge_limiter),
+        battery: battery_provider,
+        storage_path: storage_path.clone(),
         refresh_seconds,
-    );
+    });
 
     ftp::spawn_ftp_server(FtpServerConfig {
         port: ftp_port,
@@ -158,7 +175,11 @@ async fn main() {
         pasv_max: ftp_pasv_max,
         root_dir: storage_path.clone(),
         auth: Arc::clone(&ftp_auth_live),
+        auth_generation: Arc::clone(&ftp_auth_gen),
     });
+
+    let openlist_shutdown = Arc::clone(&openlist_mgr);
+    let charge_shutdown = Arc::clone(&charge_limiter);
 
     let app_state = Arc::new(AppState {
         hardware: hw_info,
@@ -167,13 +188,15 @@ async fn main() {
         log_path,
         storage_root: storage_path.clone(),
         ftp_auth_live,
+        ftp_auth_gen,
         charge_limiter,
         openlist: openlist_mgr,
         telemetry,
         storage: storage_scanner,
         services: service_monitor,
         clipboard: Arc::new(RwLock::new(ClipboardData::default())),
-        auth_tokens: Arc::new(RwLock::new(HashSet::new())),
+        auth_tokens: Arc::new(RwLock::new(VecDeque::new())),
+        login_guard: Arc::new(RwLock::new(LoginGuard::default())),
         external_web_dir: cli.web_dir,
         speedtest_busy: Arc::new(AtomicBool::new(false)),
     });
@@ -200,10 +223,14 @@ async fn main() {
         }
     };
 
-    if let Err(e) = axum::serve(listener, router)
+    let serve_res = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_signal())
-        .await
-    {
+        .await;
+
+    let _ = openlist_shutdown.stop().await;
+    charge_shutdown.restore_on_shutdown().await;
+
+    if let Err(e) = serve_res {
         eprintln!("[PocketNAS Pro 错误] HTTP 服务异常退出: {e}");
         std::process::exit(1);
     }

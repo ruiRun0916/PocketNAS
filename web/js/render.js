@@ -6,7 +6,7 @@ import {
   isSmbVisible,
   state,
 } from "./state.js";
-import { escapeHtml, setText } from "./utils.js";
+import { escapeHtml, safeHref, setText } from "./utils.js";
 
 export function renderStorageCategories(sc, basicStorage) {
   const usedStr =
@@ -70,6 +70,7 @@ export function renderStorageCategories(sc, basicStorage) {
 
 function buildServiceRow(s, { showResources = false, showDelete = false } = {}) {
   const url = (s.web_url || "").replace(/{ip}/g, state.currentIP);
+  const href = safeHref(url);
   const badgeCls = s.running ? "badge ok" : "badge warn";
   const statusTxt = s.running ? "运行中" : "未启动";
 
@@ -97,7 +98,7 @@ function buildServiceRow(s, { showResources = false, showDelete = false } = {}) 
       <div class="item-actions">
         <button class="btn btn-sm" data-action="qr" data-url="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">扫码</button>
         <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(url)}" data-label="${escapeHtml(s.name)}">复制</button>
-        ${s.web ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">打开</a>` : ""}
+        ${s.web && href !== "#" ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(href)}" target="_blank" rel="noopener">打开</a>` : ""}
         ${showDelete && !s.builtin ? `<button class="btn btn-sm btn-danger" data-action="delete-service" data-id="${escapeHtml(s.id)}">删除</button>` : ""}
       </div>
     </div>
@@ -208,7 +209,7 @@ function renderRemoteEndpoints(ipVal, placeholder) {
         <div class="item-actions">
           ${isSet ? `<button class="btn btn-sm" data-action="qr" data-url="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">扫码</button>` : ""}
           <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(ep.url)}" data-label="${escapeHtml(ep.name)}">复制</button>
-          ${ep.open && isSet ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(ep.url)}" target="_blank" rel="noopener">打开</a>` : ""}
+          ${ep.open && isSet && safeHref(ep.url) !== "#" ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(safeHref(ep.url))}" target="_blank" rel="noopener">打开</a>` : ""}
         </div>
       </div>
     `
@@ -235,6 +236,7 @@ function renderCustomLinks(links) {
         .replace(/{star_ip}/g, starIp)
         .replace(/{ts_ip}/g, tsIp)
         .replace(/{ip}/g, state.currentIP);
+      const href = safeHref(realUrl);
       return `
         <div class="item-row">
           <div class="item-main">
@@ -245,7 +247,7 @@ function renderCustomLinks(links) {
           <div class="item-actions">
             <button class="btn btn-sm" data-action="qr" data-url="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">扫码</button>
             <button class="btn btn-sm" data-action="copy" data-copy="${escapeHtml(realUrl)}" data-label="${escapeHtml(item.name)}">复制</button>
-            <a class="btn btn-sm btn-primary" href="${escapeHtml(realUrl)}" target="_blank" rel="noopener">打开</a>
+            ${href !== "#" ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(href)}" target="_blank" rel="noopener">打开</a>` : ""}
             <button class="btn btn-sm" data-action="edit-link" data-id="${escapeHtml(item.id)}">编辑</button>
             <button class="btn btn-sm btn-danger" data-action="delete-link" data-id="${escapeHtml(item.id)}">删除</button>
           </div>

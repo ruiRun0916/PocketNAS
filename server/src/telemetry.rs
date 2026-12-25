@@ -131,17 +131,30 @@ impl Drop for SseClientGuard {
     }
 }
 
+pub struct TelemetryParams {
+    pub hw: Arc<StaticHardwareInfo>,
+    pub config: Arc<RwLock<Config>>,
+    pub storage_scanner: Arc<StorageScanner>,
+    pub service_monitor: Arc<ServiceMonitor>,
+    pub charge_limiter: Arc<ChargeLimiter>,
+    pub battery: BatteryProvider,
+    pub storage_path: PathBuf,
+    pub refresh_seconds: u64,
+}
+
 impl TelemetryEngine {
-    pub fn start(
-        hw: Arc<StaticHardwareInfo>,
-        config: Arc<RwLock<Config>>,
-        storage_scanner: Arc<StorageScanner>,
-        service_monitor: Arc<ServiceMonitor>,
-        charge_limiter: Arc<ChargeLimiter>,
-        mut battery: BatteryProvider,
-        storage_path: PathBuf,
-        refresh_seconds: u64,
-    ) -> Arc<Self> {
+    pub fn start(params: TelemetryParams) -> Arc<Self> {
+        let TelemetryParams {
+            hw,
+            config,
+            storage_scanner,
+            service_monitor,
+            charge_limiter,
+            mut battery,
+            storage_path,
+            refresh_seconds,
+        } = params;
+
         let initial_storage_cats = StorageDetailSnapshot {
             total_used_bytes: 0,
             total_free_bytes: 0,
@@ -224,6 +237,10 @@ impl TelemetryEngine {
                 enabled: false,
                 stop_percent: 80,
                 resume_percent: 50,
+                max_temp_c: 42,
+                resume_temp_c: 36,
+                battery_temp_c: None,
+                pause_reason: "none".into(),
                 control_node: "--".into(),
                 state: "disabled".into(),
             },
@@ -289,7 +306,7 @@ impl TelemetryEngine {
                 prev_time = now;
 
                 // 4. Medium-frequency metrics (every 2 ticks or first tick)
-                let do_medium = tick % 2 == 0;
+                let do_medium = tick.is_multiple_of(2);
                 let mem_uptime = if do_medium {
                     Some((read_memory(), read_loadavg(), read_uptime(), hardware::read_cpu_governor()))
                 } else {
@@ -309,14 +326,14 @@ impl TelemetryEngine {
                 };
 
                 // 6. Services & storage statfs (every 3 ticks or first tick)
-                if tick % 3 == 0 {
+                if tick.is_multiple_of(3) {
                     service_monitor.refresh().await;
                 }
                 let services_list = service_monitor.get_snapshots(&lan_ip).await;
                 let storage_cats = storage_scanner.get_snapshot().await;
                 let charge_status = charge_limiter.status().await;
 
-                let storage_basic = if tick % 10 == 0 {
+                let storage_basic = if tick.is_multiple_of(10) {
                     storage::statfs_usage(&storage_path).map(|(total, used, free)| {
                         let pct = if total > 0 {
                             format!("{:.1}", (used as f64) * 100.0 / (total as f64))
@@ -335,7 +352,7 @@ impl TelemetryEngine {
                     None
                 };
 
-                let (mac, mtu, gateway) = if tick % 10 == 0 {
+                let (mac, mtu, gateway) = if tick.is_multiple_of(10) {
                     Some((
                         read_iface_attr(&net_iface, "address"),
                         read_iface_attr(&net_iface, "mtu"),
@@ -465,15 +482,13 @@ fn discover_cpu_thermal_path() -> Option<PathBuf> {
         }
         if let Ok(t) = fs::read_to_string(path.join("type")) {
             let low = t.trim().to_ascii_lowercase();
-            if low.contains("cpu")
+            if (low.contains("cpu")
                 || low.contains("soc")
                 || low.contains("tsens")
-                || low.contains("cluster")
-                || low.contains("mtktscpu")
+                || low.contains("cluster"))
+                && read_cpu_temp(&temp_path).is_some()
             {
-                if read_cpu_temp(&temp_path).is_some() {
-                    return Some(temp_path);
-                }
+                return Some(temp_path);
             }
         }
     }
@@ -523,26 +538,26 @@ fn sample_cpu(
             }
         } else if let Some(rest) = line.strip_prefix("cpu") {
             let mut parts = rest.split_whitespace();
-            if let Some(idx_str) = parts.next() {
-                if let Ok(idx) = idx_str.parse::<usize>() {
-                    let nums: Vec<u64> = parts
-                        .take(7)
-                        .filter_map(|s| s.parse::<u64>().ok())
-                        .collect();
-                    if nums.len() >= 5 {
-                        let total: u64 = nums.iter().sum();
-                        let idle = nums[3] + nums[4];
-                        if let Some(&(pt, pi)) = prev_core.get(&idx) {
-                            if total > pt {
-                                let dt = total - pt;
-                                let di = idle.saturating_sub(pi);
-                                if dt > di {
-                                    per_core.insert(idx, ((dt - di) * 100 / dt) as u32);
-                                }
-                            }
+            if let Some(idx_str) = parts.next()
+                && let Ok(idx) = idx_str.parse::<usize>()
+            {
+                let nums: Vec<u64> = parts
+                    .take(7)
+                    .filter_map(|s| s.parse::<u64>().ok())
+                    .collect();
+                if nums.len() >= 5 {
+                    let total: u64 = nums.iter().sum();
+                    let idle = nums[3] + nums[4];
+                    if let Some(&(pt, pi)) = prev_core.get(&idx)
+                        && total > pt
+                    {
+                        let dt = total - pt;
+                        let di = idle.saturating_sub(pi);
+                        if dt > di {
+                            per_core.insert(idx, ((dt - di) * 100 / dt) as u32);
                         }
-                        prev_core.insert(idx, (total, idle));
                     }
+                    prev_core.insert(idx, (total, idle));
                 }
             }
         }
@@ -578,6 +593,28 @@ fn sample_physical_net(preferred_iface: &str) -> (String, u64, u64) {
         }
     }
     best.unwrap_or_else(|| (preferred_iface.to_string(), 0, 0))
+}
+
+/// Returns true for local proxy/ad-block TUN addresses (Clash, Mihomo, Sing-box, AdGuard, link-local)
+/// that must NOT be misidentified as StarVPN virtual mesh IPs.
+fn is_proxy_tun_ip(octets: [u8; 4]) -> bool {
+    // 198.18.0.0/15 (RFC 2544 benchmarking, commonly used by Clash/Sing-box fake-IP TUN)
+    if octets[0] == 198 && (octets[1] == 18 || octets[1] == 19) {
+        return true;
+    }
+    // Clash Meta / Mihomo default Android TUN
+    if octets == [172, 19, 0, 1] {
+        return true;
+    }
+    // AdGuard / local VPN filter TUN
+    if octets == [172, 16, 0, 2] {
+        return true;
+    }
+    // Link-local 169.254.0.0/16
+    if octets[0] == 169 && octets[1] == 254 {
+        return true;
+    }
+    false
 }
 
 pub fn detect_interfaces() -> (String, String, RemoteAccessTelemetry) {
@@ -625,7 +662,10 @@ pub fn detect_interfaces() -> (String, String, RemoteAccessTelemetry) {
                             || lower.starts_with("tap")
                             || lower.starts_with("utun")
                         {
-                            if remote.starvpn_ip.is_empty() && !lower.starts_with("utun") {
+                            if remote.starvpn_ip.is_empty()
+                                && !lower.starts_with("utun")
+                                && !is_proxy_tun_ip(octets)
+                            {
                                 remote.starvpn_detected = true;
                                 remote.starvpn_ip = ip_str;
                                 remote.starvpn_iface = name;
@@ -674,17 +714,26 @@ fn read_iface_attr(iface: &str, attr: &str) -> String {
         .unwrap_or_else(|| "--".into())
 }
 
+/// Parses Linux `/proc/net/route` hex gateway field (native-endian representation of network-order bytes).
+fn parse_route_gateway_hex(hex: &str) -> Option<String> {
+    let gw_hex = u32::from_str_radix(hex, 16).ok()?;
+    if gw_hex == 0 {
+        return None;
+    }
+    Some(Ipv4Addr::from(gw_hex.to_ne_bytes()).to_string())
+}
+
 fn read_default_gateway() -> String {
     let Ok(content) = fs::read_to_string("/proc/net/route") else {
         return "--".into();
     };
     for line in content.lines().skip(1) {
         let fields: Vec<&str> = line.split_whitespace().collect();
-        if fields.len() >= 3 && fields[1] == "00000000" {
-            if let Ok(gw_hex) = u32::from_str_radix(fields[2], 16) {
-                let ip = Ipv4Addr::from(u32::from_le(gw_hex));
-                return ip.to_string();
-            }
+        if fields.len() >= 3
+            && fields[1] == "00000000"
+            && let Some(ip) = parse_route_gateway_hex(fields[2])
+        {
+            return ip;
         }
     }
     "--".into()
@@ -718,11 +767,7 @@ fn read_memory() -> MemoryInfo {
     }
 
     let mem_used = mem_total.saturating_sub(mem_avail);
-    let mem_pct = if mem_total > 0 {
-        (mem_used * 100 / mem_total) as u32
-    } else {
-        0
-    };
+    let mem_pct = (mem_used * 100).checked_div(mem_total).unwrap_or(0) as u32;
 
     let (zram, zram_pct) = if swap_total > 0 {
         let used = swap_total.saturating_sub(swap_free);
@@ -754,22 +799,21 @@ fn read_loadavg() -> (String, String) {
 }
 
 fn read_uptime() -> String {
-    if let Ok(content) = fs::read_to_string("/proc/uptime") {
-        if let Some(sec) = content
+    if let Ok(content) = fs::read_to_string("/proc/uptime")
+        && let Some(sec) = content
             .split_whitespace()
             .next()
             .and_then(|s| s.parse::<f64>().ok())
-        {
-            let total = sec as u64;
-            let days = total / 86400;
-            let hrs = (total % 86400) / 3600;
-            let mins = (total % 3600) / 60;
-            return if days > 0 {
-                format!("{days}天 {hrs}时 {mins}分")
-            } else {
-                format!("{hrs}小时 {mins}分")
-            };
-        }
+    {
+        let total = sec as u64;
+        let days = total / 86400;
+        let hrs = (total % 86400) / 3600;
+        let mins = (total % 3600) / 60;
+        return if days > 0 {
+            format!("{days}天 {hrs}时 {mins}分")
+        } else {
+            format!("{hrs}小时 {mins}分")
+        };
     }
     "--".into()
 }
@@ -804,5 +848,37 @@ pub fn format_kb(kb: u64) -> String {
         format!("{:.1} GB", kb as f64 / 1_048_576.0)
     } else {
         format!("{} MB", kb / 1024)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn route_gateway_hex_decodes_host_order() {
+        #[cfg(target_endian = "little")]
+        {
+            assert_eq!(
+                parse_route_gateway_hex("0100A8C0"),
+                Some("192.168.0.1".to_string())
+            );
+            assert_eq!(
+                parse_route_gateway_hex("FE01A8C0"),
+                Some("192.168.1.254".to_string())
+            );
+        }
+        assert_eq!(parse_route_gateway_hex("00000000"), None);
+    }
+
+    #[test]
+    fn proxy_tun_ips_are_excluded_from_starvpn() {
+        assert!(is_proxy_tun_ip([198, 18, 0, 1]));
+        assert!(is_proxy_tun_ip([198, 19, 255, 254]));
+        assert!(is_proxy_tun_ip([172, 19, 0, 1]));
+        assert!(is_proxy_tun_ip([172, 16, 0, 2]));
+        assert!(is_proxy_tun_ip([169, 254, 1, 1]));
+        assert!(!is_proxy_tun_ip([192, 168, 188, 10]));
+        assert!(!is_proxy_tun_ip([10, 8, 0, 2]));
     }
 }

@@ -1,7 +1,7 @@
 use crate::api::AppState;
 use axum::body::Body;
 use axum::extract::{Query, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use bytes::Bytes;
@@ -14,7 +14,7 @@ use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 use tokio::sync::mpsc;
 
 #[derive(Debug, Clone, Serialize)]
@@ -39,6 +39,12 @@ pub struct FileListResponse {
 pub struct MkdirReq {
     pub path: String,
     pub name: String,
+}
+
+#[derive(Deserialize)]
+pub struct RenameReq {
+    pub path: String,
+    pub new_name: String,
 }
 
 struct MpscBytesStream {
@@ -128,7 +134,6 @@ pub fn resolve_jailed_child(
         return Err("目标父路径不是目录");
     }
     let child = parent_dir.join(child_name.trim());
-    // Ensure single normal component only
     let mut comps = Path::new(child_name.trim()).components();
     match (comps.next(), comps.next()) {
         (Some(Component::Normal(_)), None) => {}
@@ -140,6 +145,47 @@ pub fn resolve_jailed_child(
         format!("{parent_norm}/{}", child_name.trim())
     };
     Ok((child, child_rel))
+}
+
+/// Parses a single RFC 9110 byte range header (`bytes=start-end`, `bytes=start-`, `bytes=-suffix`).
+/// Returns `Ok(Some((start, end_inclusive)))`, `Ok(None)` if not a byte range, or `Err(())` if unsatisfiable.
+pub fn parse_byte_range(header_val: &str, file_len: u64) -> Result<Option<(u64, u64)>, ()> {
+    let Some(spec) = header_val.trim().strip_prefix("bytes=") else {
+        return Ok(None);
+    };
+    // Only handle first range if multi-range is requested
+    let first = spec.split(',').next().unwrap_or("").trim();
+    let Some((start_s, end_s)) = first.split_once('-') else {
+        return Err(());
+    };
+    if file_len == 0 {
+        return Err(());
+    }
+
+    if start_s.is_empty() {
+        // Suffix range: bytes=-N
+        let suffix: u64 = end_s.parse().map_err(|_| ())?;
+        if suffix == 0 {
+            return Err(());
+        }
+        let start = file_len.saturating_sub(suffix);
+        Ok(Some((start, file_len - 1)))
+    } else {
+        let start: u64 = start_s.parse().map_err(|_| ())?;
+        if start >= file_len {
+            return Err(());
+        }
+        let end = if end_s.is_empty() {
+            file_len - 1
+        } else {
+            let parsed_end: u64 = end_s.parse().map_err(|_| ())?;
+            if parsed_end < start {
+                return Err(());
+            }
+            parsed_end.min(file_len - 1)
+        };
+        Ok(Some((start, end)))
+    }
 }
 
 pub fn format_bytes(bytes: u64) -> String {
@@ -165,7 +211,7 @@ fn guess_mime(path: &Path) -> &'static str {
         .map(|s| s.to_ascii_lowercase())
         .as_deref()
     {
-        Some("txt" | "log" | "md" | "conf" | "ini" | "sh" | "rs" | "js" | "css") => {
+        Some("txt" | "log" | "md" | "conf" | "ini" | "sh" | "rs" | "js" | "css" | "yml" | "yaml" | "toml") => {
             "text/plain; charset=utf-8"
         }
         Some("json") => "application/json; charset=utf-8",
@@ -175,9 +221,11 @@ fn guess_mime(path: &Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("webp") => "image/webp",
         Some("svg") => "image/svg+xml",
-        Some("mp4" | "m4v") => "video/mp4",
+        Some("mp4" | "m4v" | "mov") => "video/mp4",
         Some("webm") => "video/webm",
         Some("mp3") => "audio/mpeg",
+        Some("m4a") => "audio/mp4",
+        Some("ogg") => "audio/ogg",
         Some("flac") => "audio/flac",
         Some("wav") => "audio/wav",
         Some("pdf") => "application/pdf",
@@ -297,6 +345,7 @@ pub async fn api_files_list(
 
 pub async fn api_files_download(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
     let rel = params.get("path").map(|s| s.as_str()).unwrap_or("");
@@ -326,6 +375,28 @@ pub async fn api_files_download(
         }
     };
     let file_len = meta.len();
+
+    // Parse optional HTTP Range header for video/audio scrubbing (206 Partial Content)
+    let range_req = match headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+        Some(raw) => match parse_byte_range(raw, file_len) {
+            Ok(opt) => opt,
+            Err(()) => {
+                let mut resp = (StatusCode::RANGE_NOT_SATISFIABLE, "Range Not Satisfiable")
+                    .into_response();
+                if let Ok(v) = HeaderValue::from_str(&format!("bytes */{file_len}")) {
+                    resp.headers_mut().insert(header::CONTENT_RANGE, v);
+                }
+                return resp;
+            }
+        },
+        None => None,
+    };
+
+    let (start, to_send, status_code) = match range_req {
+        Some((s, e)) => (s, e - s + 1, StatusCode::PARTIAL_CONTENT),
+        None => (0, file_len, StatusCode::OK),
+    };
+
     let mut file = match tokio::fs::File::open(&target).await {
         Ok(f) => f,
         Err(e) => {
@@ -336,13 +407,23 @@ pub async fn api_files_download(
         }
     };
 
+    if start > 0 && file.seek(SeekFrom::Start(start)).await.is_err() {
+        return json_resp(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            r#"{"error":"文件定位失败"}"#.into(),
+        );
+    }
+
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     tokio::spawn(async move {
+        let mut remaining = to_send;
         let mut buf = vec![0u8; 64 * 1024];
-        loop {
-            match file.read(&mut buf).await {
+        while remaining > 0 {
+            let chunk_cap = (buf.len() as u64).min(remaining) as usize;
+            match file.read(&mut buf[..chunk_cap]).await {
                 Ok(0) => break,
                 Ok(n) => {
+                    remaining = remaining.saturating_sub(n as u64);
                     if tx.send(Ok(Bytes::copy_from_slice(&buf[..n]))).await.is_err() {
                         break;
                     }
@@ -364,10 +445,17 @@ pub async fn api_files_download(
     let disposition = format!("{disp_kind}; filename*=UTF-8''{encoded}");
 
     let mut resp = Response::new(Body::from_stream(MpscBytesStream { rx }));
+    *resp.status_mut() = status_code;
     let h = resp.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(guess_mime(&target)));
-    if let Ok(v) = HeaderValue::from_str(&file_len.to_string()) {
+    h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Ok(v) = HeaderValue::from_str(&to_send.to_string()) {
         h.insert(header::CONTENT_LENGTH, v);
+    }
+    if let Some((s, e)) = range_req
+        && let Ok(v) = HeaderValue::from_str(&format!("bytes {s}-{e}/{file_len}"))
+    {
+        h.insert(header::CONTENT_RANGE, v);
     }
     if let Ok(v) = HeaderValue::from_str(&disposition) {
         h.insert(header::CONTENT_DISPOSITION, v);
@@ -496,6 +584,67 @@ pub async fn api_files_mkdir(
     }
 }
 
+pub async fn api_files_rename(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<RenameReq>,
+) -> Response {
+    let (src_path, src_norm) = match resolve_jailed_existing(&state.storage_root, &req.path) {
+        Ok(v) => v,
+        Err(msg) => {
+            return json_resp(
+                StatusCode::BAD_REQUEST,
+                serde_json::json!({"error": msg}).to_string(),
+            );
+        }
+    };
+    if src_norm == "/" {
+        return json_resp(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"禁止重命名存储根目录"}"#.into(),
+        );
+    }
+
+    let parent_rel = match src_norm.trim_end_matches('/').rfind('/') {
+        Some(0) | None => "/",
+        Some(idx) => &src_norm[..idx],
+    };
+
+    let (dst_path, dst_rel) =
+        match resolve_jailed_child(&state.storage_root, parent_rel, &req.new_name) {
+            Ok(v) => v,
+            Err(msg) => {
+                return json_resp(
+                    StatusCode::BAD_REQUEST,
+                    serde_json::json!({"error": msg}).to_string(),
+                );
+            }
+        };
+
+    if dst_path == src_path {
+        return json_resp(
+            StatusCode::OK,
+            serde_json::json!({"status": "ok", "path": dst_rel}).to_string(),
+        );
+    }
+    if dst_path.exists() {
+        return json_resp(
+            StatusCode::CONFLICT,
+            r#"{"error":"目标名称已存在，请换一个名称"}"#.into(),
+        );
+    }
+
+    match tokio::fs::rename(&src_path, &dst_path).await {
+        Ok(()) => json_resp(
+            StatusCode::OK,
+            serde_json::json!({"status": "ok", "path": dst_rel}).to_string(),
+        ),
+        Err(e) => json_resp(
+            StatusCode::BAD_REQUEST,
+            serde_json::json!({"error": format!("重命名失败: {e}")}).to_string(),
+        ),
+    }
+}
+
 pub async fn api_files_delete(
     State(state): State<Arc<AppState>>,
     Query(params): Query<HashMap<String, String>>,
@@ -519,7 +668,6 @@ pub async fn api_files_delete(
     }
 
     let res = if target.is_dir() {
-        // Safe non-recursive delete: only allows removing empty directories
         tokio::fs::remove_dir(&target).await
     } else {
         tokio::fs::remove_file(&target).await
@@ -561,7 +709,6 @@ mod tests {
         assert_eq!(norm, "/sub/hello.txt");
         assert!(resolved.ends_with("sub/hello.txt"));
 
-        // Traversing up beyond root stays jailed at root and fails to find /etc/passwd inside root
         assert!(resolve_jailed_existing(&tmp, "/../../../etc/passwd").is_err());
 
         let (child, child_rel) = resolve_jailed_child(&tmp, "/sub", "new.bin").unwrap();
@@ -570,6 +717,19 @@ mod tests {
         assert!(resolve_jailed_child(&tmp, "/sub", "../escape").is_err());
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn http_range_parsing() {
+        assert_eq!(parse_byte_range("bytes=0-9", 100), Ok(Some((0, 9))));
+        assert_eq!(parse_byte_range("bytes=90-500", 100), Ok(Some((90, 99))));
+        assert_eq!(parse_byte_range("bytes=50-", 100), Ok(Some((50, 99))));
+        assert_eq!(parse_byte_range("bytes=-10", 100), Ok(Some((90, 99))));
+        assert_eq!(parse_byte_range("bytes=-500", 100), Ok(Some((0, 99))));
+        assert_eq!(parse_byte_range("bytes=100-", 100), Err(()));
+        assert_eq!(parse_byte_range("bytes=20-10", 100), Err(()));
+        assert_eq!(parse_byte_range("bytes=-0", 100), Err(()));
+        assert_eq!(parse_byte_range("items=0-5", 100), Ok(None));
     }
 
     #[test]

@@ -1,8 +1,12 @@
 use crate::charge_limit::ChargeLimiter;
-use crate::config::{Config, FtpAuthConfig, OpenListConfig, UiConfig, save_config_atomic};
+use crate::config::{
+    Config, ConfigBackup, FtpAuthConfig, OpenListConfig, ServicesUiConfig, UiConfig,
+    normalize_charge_limit, save_config_atomic,
+};
+use crate::crypto;
 use crate::files;
 use crate::hardware::StaticHardwareInfo;
-use crate::openlist::OpenListManager;
+use crate::openlist::{self, OpenListManager};
 use crate::services::{ServiceDefinition, ServiceMonitor};
 use crate::storage::StorageScanner;
 use crate::telemetry::{self, TelemetryEngine};
@@ -18,14 +22,18 @@ use chrono::Local;
 use futures_core::Stream;
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{RwLock, broadcast, mpsc};
+
+const MAX_ACTIVE_SESSIONS: usize = 64;
+const LOGIN_MAX_FAILURES: u32 = 5;
+const LOGIN_LOCKOUT_SECS: u64 = 30;
 
 #[derive(Embed)]
 #[folder = "../web"]
@@ -37,6 +45,41 @@ pub struct ClipboardData {
     pub updated_at: String,
 }
 
+#[derive(Debug, Default)]
+pub struct LoginGuard {
+    failed_attempts: u32,
+    locked_until: Option<Instant>,
+}
+
+impl LoginGuard {
+    pub fn check_locked(&mut self) -> Option<u64> {
+        if let Some(until) = self.locked_until {
+            let now = Instant::now();
+            if now < until {
+                return Some(until.duration_since(now).as_secs().max(1));
+            }
+            self.locked_until = None;
+            self.failed_attempts = 0;
+        }
+        None
+    }
+
+    pub fn record_failure(&mut self) -> Option<u64> {
+        self.failed_attempts = self.failed_attempts.saturating_add(1);
+        if self.failed_attempts >= LOGIN_MAX_FAILURES {
+            self.failed_attempts = 0;
+            self.locked_until = Some(Instant::now() + Duration::from_secs(LOGIN_LOCKOUT_SECS));
+            return Some(LOGIN_LOCKOUT_SECS);
+        }
+        None
+    }
+
+    pub fn record_success(&mut self) {
+        self.failed_attempts = 0;
+        self.locked_until = None;
+    }
+}
+
 pub struct AppState {
     pub hardware: Arc<StaticHardwareInfo>,
     pub config: Arc<RwLock<Config>>,
@@ -44,13 +87,15 @@ pub struct AppState {
     pub log_path: PathBuf,
     pub storage_root: PathBuf,
     pub ftp_auth_live: Arc<RwLock<FtpAuthConfig>>,
+    pub ftp_auth_gen: Arc<AtomicU64>,
     pub charge_limiter: Arc<ChargeLimiter>,
     pub openlist: Arc<OpenListManager>,
     pub telemetry: Arc<TelemetryEngine>,
     pub storage: Arc<StorageScanner>,
     pub services: Arc<ServiceMonitor>,
     pub clipboard: Arc<RwLock<ClipboardData>>,
-    pub auth_tokens: Arc<RwLock<HashSet<String>>>,
+    pub auth_tokens: Arc<RwLock<VecDeque<String>>>,
+    pub login_guard: Arc<RwLock<LoginGuard>>,
     pub external_web_dir: Option<PathBuf>,
     pub speedtest_busy: Arc<AtomicBool>,
 }
@@ -107,6 +152,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/files/download", get(files::api_files_download))
         .route("/api/files/upload", post(files::api_files_upload))
         .route("/api/files/mkdir", post(files::api_files_mkdir))
+        .route("/api/files/rename", post(files::api_files_rename))
         .route("/api/files", delete(files::api_files_delete))
         .route(
             "/api/config",
@@ -114,6 +160,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .put(api_save_config)
                 .post(api_save_config),
         )
+        .route("/api/config/export", get(api_export_config))
+        .route("/api/config/import", post(api_import_config))
         .route("/api/settings/security", put(api_save_security_settings))
         .route(
             "/api/services",
@@ -130,8 +178,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/openlist/install", post(api_openlist_install))
         .route("/api/openlist/password", post(api_openlist_password))
         .route("/api/openlist/config", put(api_openlist_config))
-        .route("/api/openlist/logs", get(api_openlist_logs))
-        .route("/api/logs", get(api_get_logs))
+        .route(
+            "/api/openlist/logs",
+            get(api_openlist_logs).delete(api_clear_openlist_logs),
+        )
+        .route("/api/logs", get(api_get_logs).delete(api_clear_logs))
         .route("/api/system/restart", post(api_system_restart))
         .route("/api/system/reboot", post(api_system_reboot))
         .route("/api/ping", get(api_ping))
@@ -166,22 +217,36 @@ fn no_cache_json(status: StatusCode, body: String) -> Response {
 }
 
 fn extract_token(req: &Request) -> Option<String> {
-    if let Some(val) = req.headers().get("x-pocketnas-token").and_then(|v| v.to_str().ok()) {
-        if !val.trim().is_empty() {
-            return Some(val.trim().to_string());
-        }
+    if let Some(val) = req
+        .headers()
+        .get("x-pocketnas-token")
+        .and_then(|v| v.to_str().ok())
+        && !val.trim().is_empty()
+    {
+        return Some(val.trim().to_string());
     }
-    if let Some(cookie) = req.headers().get(header::COOKIE).and_then(|v| v.to_str().ok()) {
+    if let Some(cookie) = req
+        .headers()
+        .get(header::COOKIE)
+        .and_then(|v| v.to_str().ok())
+    {
         for part in cookie.split(';') {
             let trimmed = part.trim();
-            if let Some(v) = trimmed.strip_prefix("pnas_token=") {
-                if !v.is_empty() {
-                    return Some(v.to_string());
-                }
+            if let Some(v) = trimmed.strip_prefix("pnas_token=")
+                && !v.is_empty()
+            {
+                return Some(v.to_string());
             }
         }
     }
     None
+}
+
+async fn is_valid_session_token(state: &AppState, token: &str) -> bool {
+    let tokens = state.auth_tokens.read().await;
+    tokens
+        .iter()
+        .any(|stored| crypto::constant_time_eq(stored.as_bytes(), token.as_bytes()))
 }
 
 async fn auth_guard_middleware(
@@ -197,11 +262,10 @@ async fn auth_guard_middleware(
         return next.run(req).await;
     }
 
-    if let Some(token) = extract_token(&req) {
-        let valid = state.auth_tokens.read().await.contains(&token);
-        if valid {
-            return next.run(req).await;
-        }
+    if let Some(token) = extract_token(&req)
+        && is_valid_session_token(&state, &token).await
+    {
+        return next.run(req).await;
     }
 
     no_cache_json(
@@ -219,7 +283,7 @@ async fn api_auth_status(State(state): State<Arc<AppState>>, req: Request) -> Re
     let authenticated = if !required {
         true
     } else if let Some(tok) = extract_token(&req) {
-        state.auth_tokens.read().await.contains(&tok)
+        is_valid_session_token(&state, &tok).await
     } else {
         false
     };
@@ -242,20 +306,47 @@ async fn api_auth_login(
     State(state): State<Arc<AppState>>,
     Json(req): Json<LoginReq>,
 ) -> Response {
+    if let Some(rem) = state.login_guard.write().await.check_locked() {
+        return no_cache_json(
+            StatusCode::TOO_MANY_REQUESTS,
+            serde_json::json!({
+                "error": "rate_limited",
+                "message": format!("密码错误次数过多，请 {rem} 秒后重试"),
+                "retry_after": rem
+            })
+            .to_string(),
+        );
+    }
+
     let expected = state.config.read().await.web_auth.password.clone();
-    if expected.is_empty() || req.password != expected {
+    if expected.is_empty() || !crypto::verify_password(&req.password, &expected) {
+        if let Some(lock_secs) = state.login_guard.write().await.record_failure() {
+            return no_cache_json(
+                StatusCode::TOO_MANY_REQUESTS,
+                serde_json::json!({
+                    "error": "rate_limited",
+                    "message": format!("连续密码错误过多，已临时锁定 {lock_secs} 秒"),
+                    "retry_after": lock_secs
+                })
+                .to_string(),
+            );
+        }
         return no_cache_json(
             StatusCode::UNAUTHORIZED,
             r#"{"error":"invalid_password","message":"访问密码不正确"}"#.into(),
         );
     }
 
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let token = format!("pnas_{:x}_{:x}", nanos, std::process::id());
-    state.auth_tokens.write().await.insert(token.clone());
+    state.login_guard.write().await.record_success();
+
+    let token = crypto::generate_session_token();
+    {
+        let mut tokens = state.auth_tokens.write().await;
+        if tokens.len() >= MAX_ACTIVE_SESSIONS {
+            tokens.pop_front();
+        }
+        tokens.push_back(token.clone());
+    }
 
     let mut resp = no_cache_json(
         StatusCode::OK,
@@ -271,7 +362,7 @@ async fn api_auth_login(
 
 async fn api_auth_logout(State(state): State<Arc<AppState>>, req: Request) -> Response {
     if let Some(tok) = extract_token(&req) {
-        state.auth_tokens.write().await.remove(&tok);
+        state.auth_tokens.write().await.retain(|stored| stored != &tok);
     }
     let mut resp = no_cache_json(StatusCode::OK, r#"{"status":"ok"}"#.into());
     resp.headers_mut().insert(
@@ -397,6 +488,65 @@ async fn api_get_config(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
+async fn api_export_config(State(state): State<Arc<AppState>>) -> Response {
+    let backup = state.config.read().await.to_backup();
+    match serde_json::to_string_pretty(&backup) {
+        Ok(json) => {
+            let mut resp = no_cache_json(StatusCode::OK, json);
+            resp.headers_mut().insert(
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static("attachment; filename=\"pocketnas-backup.json\""),
+            );
+            resp
+        }
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        ),
+    }
+}
+
+async fn api_import_config(
+    State(state): State<Arc<AppState>>,
+    Json(mut backup): Json<ConfigBackup>,
+) -> Response {
+    normalize_charge_limit(&mut backup.charge_limit);
+    if backup.ui.services.order.is_empty() {
+        backup.ui.services = ServicesUiConfig::default();
+    }
+    if backup.ui.remote_access.active_provider.is_empty() {
+        backup.ui.remote_access.active_provider = "starvpn".into();
+    }
+
+    let pub_cfg = {
+        let mut cfg = state.config.write().await;
+        cfg.refresh_seconds = backup.refresh_seconds.clamp(1, 30);
+        cfg.charge_limit = backup.charge_limit.clone();
+        cfg.openlist = backup.openlist.clone();
+        cfg.ui = backup.ui;
+        if let Err(e) = save_config_atomic(&cfg, &state.config_path) {
+            return no_cache_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                serde_json::json!({"error": e.to_string()}).to_string(),
+            );
+        }
+        cfg.to_public()
+    };
+
+    state.charge_limiter.update_config(backup.charge_limit).await;
+    state.openlist.update_config(backup.openlist).await;
+
+    no_cache_json(
+        StatusCode::OK,
+        serde_json::json!({
+            "status": "ok",
+            "message": "配置备份已导入并生效",
+            "config": pub_cfg
+        })
+        .to_string(),
+    )
+}
+
 #[derive(Deserialize)]
 struct SaveConfigReq {
     ui: UiConfig,
@@ -434,6 +584,10 @@ struct ChargeLimitUpdate {
     enabled: bool,
     stop_percent: u8,
     resume_percent: u8,
+    #[serde(default)]
+    max_temp_c: Option<u8>,
+    #[serde(default)]
+    resume_temp_c: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -463,7 +617,7 @@ async fn api_save_security_settings(
             cfg.ftp_auth.username = ftp_upd.username.trim().to_string();
         }
         if !ftp_upd.password.is_empty() {
-            cfg.ftp_auth.password = ftp_upd.password;
+            cfg.ftp_auth.password = crypto::hash_password(&ftp_upd.password);
         }
         if cfg.ftp_auth.enabled && cfg.ftp_auth.password.is_empty() {
             return no_cache_json(
@@ -471,25 +625,32 @@ async fn api_save_security_settings(
                 r#"{"error":"启用 FTP 认证前请先设置密码"}"#.into(),
             );
         }
-        // Hot-reload live FTP auth immediately (no restart needed!)
+        // Hot-reload live FTP auth & bump generation to revoke stale sessions immediately
         *state.ftp_auth_live.write().await = cfg.ftp_auth.clone();
+        state.ftp_auth_gen.fetch_add(1, Ordering::AcqRel);
     }
 
     if let Some(cl_upd) = req.charge_limit {
-        let stop = cl_upd.stop_percent.clamp(50, 95);
-        let resume = cl_upd.resume_percent.clamp(20, stop.saturating_sub(5));
         cfg.charge_limit.enabled = cl_upd.enabled;
-        cfg.charge_limit.stop_percent = stop;
-        cfg.charge_limit.resume_percent = resume;
+        cfg.charge_limit.stop_percent = cl_upd.stop_percent;
+        cfg.charge_limit.resume_percent = cl_upd.resume_percent;
+        if let Some(max_t) = cl_upd.max_temp_c {
+            cfg.charge_limit.max_temp_c = max_t;
+        }
+        if let Some(res_t) = cl_upd.resume_temp_c {
+            cfg.charge_limit.resume_temp_c = res_t;
+        }
+        normalize_charge_limit(&mut cfg.charge_limit);
         state.charge_limiter.update_config(cfg.charge_limit.clone()).await;
     }
 
     if let Some(wa_upd) = req.web_auth {
         cfg.web_auth.enabled = wa_upd.enabled;
         if !wa_upd.password.is_empty() {
-            cfg.web_auth.password = wa_upd.password;
-            // Invalidate old sessions on password change
+            cfg.web_auth.password = crypto::hash_password(&wa_upd.password);
+            // Invalidate old sessions and clear lockout on password change
             state.auth_tokens.write().await.clear();
+            state.login_guard.write().await.record_success();
         }
         if cfg.web_auth.enabled && cfg.web_auth.password.is_empty() {
             return no_cache_json(
@@ -676,44 +837,82 @@ async fn api_openlist_logs(State(state): State<Arc<AppState>>) -> Response {
     )
 }
 
+async fn api_clear_openlist_logs(State(state): State<Arc<AppState>>) -> Response {
+    match state.openlist.clear_logs().await {
+        Ok(()) => no_cache_json(
+            StatusCode::OK,
+            r#"{"status":"ok","message":"已清空 OpenList 日志"}"#.into(),
+        ),
+        Err(e) => no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e}).to_string(),
+        ),
+    }
+}
+
 async fn api_get_logs(State(state): State<Arc<AppState>>) -> Response {
-    let content = tokio::fs::read_to_string(&state.log_path)
-        .await
-        .unwrap_or_else(|_| "[提示] 暂无运行日志 (日志路径在模块运行后自动生成)".into());
-    let lines: Vec<&str> = content.lines().collect();
-    let start = lines.len().saturating_sub(120);
-    let tail = lines[start..].join("\n");
+    let path = state.log_path.clone();
+    let (lines, tail) = tokio::task::spawn_blocking(move || {
+        openlist::read_tail_lines(&path, 64 * 1024, 120)
+            .unwrap_or_else(|| (1, "[提示] 暂无运行日志 (日志路径在模块运行后自动生成)".into()))
+    })
+    .await
+    .unwrap_or_else(|_| (1, "[提示] 读取运行日志失败".into()));
+
     no_cache_json(
         StatusCode::OK,
         serde_json::json!({
             "path": state.log_path.to_string_lossy(),
-            "lines": lines.len().saturating_sub(start),
+            "lines": lines,
             "content": tail
         })
         .to_string(),
     )
 }
 
-async fn api_system_restart() -> Response {
-    tokio::spawn(async {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+async fn api_clear_logs(State(state): State<Arc<AppState>>) -> Response {
+    if state.log_path.exists()
+        && let Err(e) = tokio::fs::write(&state.log_path, b"").await
+    {
+        return no_cache_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({"error": e.to_string()}).to_string(),
+        );
+    }
+    no_cache_json(
+        StatusCode::OK,
+        r#"{"status":"ok","message":"已清空运行日志"}"#.into(),
+    )
+}
+
+async fn api_system_restart(State(state): State<Arc<AppState>>) -> Response {
+    let openlist = Arc::clone(&state.openlist);
+    let charge_limiter = Arc::clone(&state.charge_limiter);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let _ = openlist.stop().await;
+        charge_limiter.restore_on_shutdown().await;
         std::process::exit(0);
     });
     no_cache_json(
         StatusCode::OK,
-        r#"{"status":"ok","message":"正在重启 PocketNAS 守护进程，看门狗将在数秒内拉起"}"#.into(),
+        r#"{"status":"ok","message":"正在平滑重启 PocketNAS 守护进程，看门狗将在 2 秒内拉起"}"#.into(),
     )
 }
 
-async fn api_system_reboot() -> Response {
+async fn api_system_reboot(State(state): State<Arc<AppState>>) -> Response {
     if !cfg!(target_os = "android") {
         return no_cache_json(
             StatusCode::BAD_REQUEST,
             r#"{"error":"非 Android 设备，已拦截重启指令"}"#.into(),
         );
     }
-    tokio::spawn(async {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let openlist = Arc::clone(&state.openlist);
+    let charge_limiter = Arc::clone(&state.charge_limiter);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let _ = openlist.stop().await;
+        charge_limiter.restore_on_shutdown().await;
         let _ = std::process::Command::new("/system/bin/svc")
             .args(["power", "reboot"])
             .status();
@@ -884,6 +1083,7 @@ fn mime_for_path(path: &str) -> &'static str {
         "css" => "text/css; charset=utf-8",
         "js" | "mjs" => "application/javascript; charset=utf-8",
         "json" => "application/json; charset=utf-8",
+        "webmanifest" => "application/manifest+json; charset=utf-8",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -903,14 +1103,14 @@ async fn serve_web_asset(State(state): State<Arc<AppState>>, uri: Uri) -> Respon
 
     if let Some(ref ext_dir) = state.external_web_dir {
         let candidate = ext_dir.join(rel);
-        if candidate.is_file() {
-            if let Ok(bytes) = tokio::fs::read(&candidate).await {
-                let mut resp = (StatusCode::OK, bytes).into_response();
-                let h = resp.headers_mut();
-                h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime_for_path(rel)));
-                h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-                return resp;
-            }
+        if candidate.is_file()
+            && let Ok(bytes) = tokio::fs::read(&candidate).await
+        {
+            let mut resp = (StatusCode::OK, bytes).into_response();
+            let h = resp.headers_mut();
+            h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime_for_path(rel)));
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+            return resp;
         }
     }
 

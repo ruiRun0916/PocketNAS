@@ -137,13 +137,12 @@ impl BatteryProvider {
             "/sys/class/power_supply/battery/voltage_nominal",
             "/sys/class/power_supply/bms/voltage_nominal",
             "/sys/class/power_supply/battery/voltage_min_design",
-        ]) {
-            if let Some(v) = Self::read_i64(&p).filter(|&v| v > 0) {
-                if v >= 1_000_000 {
-                    self.nominal_voltage = v as f64 / 1_000_000.0;
-                } else if v >= 1_000 {
-                    self.nominal_voltage = v as f64 / 1_000.0;
-                }
+        ]) && let Some(v) = Self::read_i64(&p).filter(|&v| v > 0)
+        {
+            if v >= 1_000_000 {
+                self.nominal_voltage = v as f64 / 1_000_000.0;
+            } else if v >= 1_000 {
+                self.nominal_voltage = v as f64 / 1_000.0;
             }
         }
 
@@ -156,23 +155,22 @@ impl BatteryProvider {
             "/sys/class/power_supply/battery/energy_full_design",
             "/sys/class/power_supply/battery/batt_full_capacity",
         ] {
-            if let Ok(raw) = fs::read_to_string(p) {
-                if let Ok(val) = raw.trim().parse::<i64>() {
-                    if val > 0 {
-                        let mah = if p.contains("energy_") {
-                            ((val as f64 / 1000.0) / self.nominal_voltage) as u32
-                        } else if val >= 1_000_000 {
-                            (val / 1000) as u32
-                        } else if val >= 1_000 {
-                            val as u32
-                        } else {
-                            0
-                        };
-                        if mah > 0 {
-                            design_mah = mah;
-                            break;
-                        }
-                    }
+            if let Ok(raw) = fs::read_to_string(p)
+                && let Ok(val) = raw.trim().parse::<i64>()
+                && val > 0
+            {
+                let mah = if p.contains("energy_") {
+                    ((val as f64 / 1000.0) / self.nominal_voltage) as u32
+                } else if val >= 1_000_000 {
+                    (val / 1000) as u32
+                } else if val >= 1_000 {
+                    val as u32
+                } else {
+                    0
+                };
+                if mah > 0 {
+                    design_mah = mah;
+                    break;
                 }
             }
         }
@@ -187,23 +185,22 @@ impl BatteryProvider {
             "/sys/class/power_supply/battery/energy_full",
             "/sys/class/power_supply/battery/full_cap",
         ] {
-            if let Ok(raw) = fs::read_to_string(p) {
-                if let Ok(val) = raw.trim().parse::<i64>() {
-                    if val > 0 {
-                        let mah = if p.contains("energy_") {
-                            ((val as f64 / 1000.0) / self.nominal_voltage) as u32
-                        } else if val >= 1_000_000 {
-                            (val / 1000) as u32
-                        } else if val >= 1_000 {
-                            val as u32
-                        } else {
-                            0
-                        };
-                        if mah > 0 {
-                            health_mah = mah;
-                            break;
-                        }
-                    }
+            if let Ok(raw) = fs::read_to_string(p)
+                && let Ok(val) = raw.trim().parse::<i64>()
+                && val > 0
+            {
+                let mah = if p.contains("energy_") {
+                    ((val as f64 / 1000.0) / self.nominal_voltage) as u32
+                } else if val >= 1_000_000 {
+                    (val / 1000) as u32
+                } else if val >= 1_000 {
+                    val as u32
+                } else {
+                    0
+                };
+                if mah > 0 {
+                    health_mah = mah;
+                    break;
                 }
             }
         }
@@ -234,13 +231,12 @@ impl BatteryProvider {
             "/sys/class/power_supply/battery/battery_cycle",
             "/sys/class/power_supply/bms/battery_cycle",
         ] {
-            if let Ok(raw) = fs::read_to_string(p) {
-                if let Ok(c) = raw.trim().parse::<u32>() {
-                    if c < 5000 {
-                        self.cycle_count = format!("{c} 次");
-                        break;
-                    }
-                }
+            if let Ok(raw) = fs::read_to_string(p)
+                && let Ok(c) = raw.trim().parse::<u32>()
+                && c < 5000
+            {
+                self.cycle_count = format!("{c} 次");
+                break;
             }
         }
     }
@@ -319,9 +315,11 @@ impl BatteryProvider {
         bat_temp: String,
     ) -> BatteryHealthInfo {
         let is_charging = matches!(status_str, "Charging" | "Full");
+        let is_paused_plugged = status_str == "Not charging";
         let charging_status_text = match status_str {
             "Charging" => "充电中",
             "Full" => "已充满",
+            "Not charging" => "已停充 (插电)",
             _ => "电池供电",
         }
         .to_string();
@@ -353,23 +351,26 @@ impl BatteryProvider {
             _ => String::new(),
         };
 
-        if !is_charging {
-            if let Some(w) = raw_power_w {
-                if w > 0.05 && w < 25.0 {
-                    if self.power_samples.len() >= 20 {
-                        self.power_samples.pop_front();
-                    }
-                    self.power_samples.push_back(w);
-                }
+        if !is_charging
+            && !is_paused_plugged
+            && let Some(w) = raw_power_w
+            && w > 0.05
+            && w < 25.0
+        {
+            if self.power_samples.len() >= 20 {
+                self.power_samples.pop_front();
             }
+            self.power_samples.push_back(w);
         }
 
         let estimated_endurance = if is_charging {
             if !charging_power.is_empty() {
-                format!("⚡ {charging_status_text} ({charging_power})")
+                format!("{charging_status_text} ({charging_power})")
             } else {
-                format!("⚡ {charging_status_text}")
+                charging_status_text.clone()
             }
+        } else if is_paused_plugged {
+            "外接供电中 (停充保护)".into()
         } else if let Some(lvl) = level_opt {
             let base_wh = if self.health_energy_wh > 0.0 {
                 self.health_energy_wh

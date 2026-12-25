@@ -89,6 +89,12 @@ function buildCommandItems() {
       },
     },
     {
+      group: "快捷操作",
+      title: "导出配置备份 (JSON)",
+      sub: "不含密码的安全配置快照，便于换机或恢复",
+      run: () => callbacks.exportConfig?.(),
+    },
+    {
       group: "项目与生态",
       title: "打开 PocketNAS GitHub 仓库",
       sub: "https://github.com/ruiRun0916/PocketNAS",
@@ -242,6 +248,7 @@ export function initCommandPalette(cbs) {
         closeCommandPalette();
         return;
       }
+      callbacks.onCloseModals?.();
       document.querySelectorAll(".modal-mask.show").forEach((m) => m.classList.remove("show"));
       return;
     }

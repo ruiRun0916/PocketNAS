@@ -1,4 +1,38 @@
-# 📦 PocketNAS Pro v4.3.0 Release Notes (正式版)
+# 📦 PocketNAS Pro v4.4.0 Release Notes (正式版 · 全链路审计与自主迭代)
+
+> **版本**：`v4.4.0` (versionCode: `440` · 正式版 · Lite & Full 双版本)  
+> **适用平台**：Android 9+ / API 28+ (KernelSU / Magisk / APatch)  
+> **核心升级**：OTA 升级配置无损保留 · 零依赖密码学与防爆破加固 · 高温+电量双保险停充 · HTTP Range 206 流式音视频预览与在线重命名 · 零轮询 2 秒守护看门狗 · 15+ 底层缺陷深度修复
+
+---
+
+### 🛡️ 1. OTA 无损升级与安全体系深度加固
+* **修复 OTA 升级配置丢失隐患 (`customize.sh`)**：安装器在刷入新版本时自动检测并保留 `/data/adb/modules/pocket_nas/config/config.json` 与 `services.json`，并以 `0600` 权限保护配置文件；从 `v4.3.0` 升级至 `v4.4.0` 即可无损保留原有密码、书签与策略；
+* **零依赖密码学加固 (`server/src/crypto.rs`)**：纯 Rust 实现 FIPS 180-4 SHA-256、`/dev/urandom` CSPRNG 192-bit 随机会话令牌、恒定时间比对与加盐 2048 轮哈希（`sha256$<salt>$<hash>`），启动时自动将旧版明文密码静默升级为哈希存储；
+* **Web 控制台防暴力破解**：`/api/auth/login` 新增连续 5 次密码错误自动锁定 30 秒机制，活跃会话池封顶 64 条 FIFO 淘汰；
+* **FTP 深度安全修复 (`server/src/ftp.rs`)**：封堵中间路径软链接逃逸（`safe_resolve_path` 逐级 `canonicalize` 最近祖先）、开启/修改 FTP 密码时通过代际计数器立即吊销已建立的旧匿名/旧密码会话、新增每连接登录失败限速与 10 分钟空闲超时；
+* **前端链接 XSS 净化 & 下载镜像校验**：动态书签与服务链接引入 `safeHref()` 协议白名单拦截 `javascript:` 注入；OpenList 下载镜像前缀强制校验 `http://`/`https://` 并对 `curl`/`wget` 加 `--` 参数分隔。
+
+### 🔧 2. Android 系统、网络与进程监控关键 Bug 修复
+* **修复默认网关字节序反转 Bug (`telemetry.rs`)**：修复 `/proc/net/route` 在小端 Linux/ARM64 上将网关反向解析（如 `192.168.0.1` 显示为 `1.0.168.192`）的问题；
+* **排除代理 TUN 误识别为星空组网**：过滤 Clash / Mihomo / Sing-box / AdGuard 等本地代理虚拟网卡段（`198.18.0.0/15`、`172.19.0.1`、`172.16.0.2`、`169.254.0.0/16`），防止误生成错误的远程连接地址；
+* **零轮询 2 秒守护看门狗 (`service.sh`)**：以内核 `wait` 阻塞监管循环替代 60 秒 `pgrep` 轮询（0% 巡检开销），控制台点击「重启守护服务」2 秒内自动恢复（并内置连续崩溃 15 秒退避）；支持动态读取 `ftp_pasv_min/max` 并对 IPv4/IPv6 防火墙规则使用 `-C || -I` 幂等去重；
+* **消除重启遗留孤儿进程 (`openlist.rs` & `api.rs`)**：OpenList 增加 PID 文件接管机制，PocketNAS 重启或收到 `SIGTERM` 时自动优雅停止 OpenList 并恢复充电节点，避免重启后残留进程被误识别为外部 AListLite；Full 版升级自动优先选择较新时间戳的二进制；
+* **修复内置 OpenList 服务监控 & `/proc/stat` 解析 (`services.rs`)**：`alist`/`webdav` 默认匹配 `openlist,droid.alistlite`，修复含空格或括号进程名解析错误；
+* **适配 Android Treble/GKI 设备型号识别 (`hardware/mod.rs`)**：补充 `/vendor/etc/build.prop`、`/product/etc/build.prop`、`/system_ext/etc/build.prop`、`/odm/` 及一次性 `getprop` 兜底；
+* **修复停充状态误显示为「电池供电」(`battery.rs`)**：准确区分插电停充保护状态（`Not charging` -> `已停充 (插电)`）。
+
+### ⚡ 3. 实用功能与体验升级
+* **高温 + 电量双保险停充保护 (`charge_limit.rs`)**：新增电池高温自动停充（默认 `42°C` 停充 / `36°C` 降温复充）与系统充电守护漂移自动重纠，扩展支持小米、Pixel/LineageOS、一加/OPPO、三星、华为、摩托罗拉等常见内核节点并校验可写权限；
+* **HTTP Range 206 视频流与页内快速预览 (`files.rs` & `web/js/files.js`)**：Web 文件快传完整支持 RFC 9110 `206 Partial Content` 拖动播放，新增图片/视频/音频/文本/PDF 页内灯箱预览弹窗及文件/文件夹在线重命名（`POST /api/files/rename`）；
+* **FTP 协议兼容增强**：支持 `LIST -la /path` 参数剥离、标准 `NLST` 纯文件名输出、`MDTM` 时间戳查询，并自动隐藏上传临时文件 `.pnas_upload_*`；
+* **配置安全备份与迁移 & 双源日志管理**：新增 `/api/config/export` 与 `/api/config/import`（自动剔除密码），「系统与日志」页支持切换查看/清空 PocketNAS 与 OpenList 运行日志（后端采用 64KB 尾部寻道避免大日志 OOM）；
+* **PWA 桌面图标 & 前端细节修复**：新增 `manifest.webmanifest` 与极简矢量 `icon.svg`；修复 SSE 连接下点击手动刷新按钮无响应、`copyText` 未拦截 `[未配置...]` 占位符、删除全部书签重启复活、以及测速忽略上传 HTTP 状态码等 5 项前端缺陷；
+* **工程质量零警告**：全仓库通过 `cargo clippy --all-targets -- -D warnings` 零警告检查与 19 项 Rust 单元测试，CI 流水线新增 Clippy 门禁，清理历史误提交压缩包。
+
+---
+
+## 前序正式版：v4.3.0
 
 > **版本**：`v4.3.0` (versionCode: `432` · 正式版 · Lite & Full 双版本)  
 > **适用平台**：Android 9+ / API 28+ (KernelSU / Magisk / APatch)  

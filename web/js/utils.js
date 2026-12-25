@@ -34,9 +34,16 @@ export function showToast(msg) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
 }
 
+export function safeHref(url) {
+  const s = String(url ?? "").trim();
+  if (!s) return "#";
+  if (/^(https?:|ftp:|\/)/i.test(s)) return s;
+  return "#";
+}
+
 export async function copyText(text, label = "内容") {
-  if (!text || text === "--" || text.includes("[请先")) {
-    showToast("⚠️ 请先填写有效的 IP 地址");
+  if (!text || text === "--" || text.includes("[未配置") || text.includes("[请先")) {
+    showToast("请先填写有效的 IP 地址");
     return;
   }
   try {
@@ -53,8 +60,8 @@ export async function copyText(text, label = "内容") {
       document.execCommand("copy");
       document.body.removeChild(input);
     }
-    showToast(`✅ 已复制 ${label}: ${text}`);
+    showToast(`已复制 ${label}: ${text}`);
   } catch {
-    showToast("❌ 复制失败，请手动选择复制");
+    showToast("复制失败，请手动选择复制");
   }
 }

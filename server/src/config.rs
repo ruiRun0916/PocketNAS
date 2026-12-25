@@ -138,6 +138,12 @@ pub struct ChargeLimitConfig {
     pub stop_percent: u8,
     #[serde(default = "default_resume_pct")]
     pub resume_percent: u8,
+    /// Battery temperature (°C) to pause charging for anti-swelling thermal guard (0 = disabled).
+    #[serde(default = "default_max_temp_c")]
+    pub max_temp_c: u8,
+    /// Battery temperature (°C) to resume charging after a thermal pause.
+    #[serde(default = "default_resume_temp_c")]
+    pub resume_temp_c: u8,
 }
 
 impl Default for ChargeLimitConfig {
@@ -146,8 +152,24 @@ impl Default for ChargeLimitConfig {
             enabled: false,
             stop_percent: default_stop_pct(),
             resume_percent: default_resume_pct(),
+            max_temp_c: default_max_temp_c(),
+            resume_temp_c: default_resume_temp_c(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfigBackup {
+    #[serde(default)]
+    pub version: String,
+    #[serde(default = "default_refresh")]
+    pub refresh_seconds: u64,
+    #[serde(default)]
+    pub charge_limit: ChargeLimitConfig,
+    #[serde(default)]
+    pub openlist: OpenListConfig,
+    #[serde(default)]
+    pub ui: UiConfig,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -293,6 +315,16 @@ impl Config {
             ui: self.ui.clone(),
         }
     }
+
+    pub fn to_backup(&self) -> ConfigBackup {
+        ConfigBackup {
+            version: self.version.clone(),
+            refresh_seconds: self.refresh_seconds,
+            charge_limit: self.charge_limit.clone(),
+            openlist: self.openlist.clone(),
+            ui: self.ui.clone(),
+        }
+    }
 }
 
 fn default_true() -> bool {
@@ -330,6 +362,12 @@ fn default_stop_pct() -> u8 {
 }
 fn default_resume_pct() -> u8 {
     50
+}
+fn default_max_temp_c() -> u8 {
+    42
+}
+fn default_resume_temp_c() -> u8 {
+    36
 }
 fn default_refresh() -> u64 {
     2
@@ -408,19 +446,27 @@ pub fn load_config(base_dir: &Path, explicit_path: Option<&Path>) -> (Config, Op
     let mut resolved: Option<PathBuf> = None;
 
     for cand in candidates {
-        if cand.is_file() {
-            if let Ok(content) = fs::read_to_string(&cand) {
-                if let Ok(parsed) = serde_json::from_str::<Config>(&content) {
-                    cfg = parsed;
-                    resolved = Some(cand);
-                    break;
-                }
-            }
+        if cand.is_file()
+            && let Ok(content) = fs::read_to_string(&cand)
+            && let Ok(parsed) = serde_json::from_str::<Config>(&content)
+        {
+            cfg = parsed;
+            resolved = Some(cand);
+            break;
         }
     }
 
     normalize_config(&mut cfg);
     (cfg, resolved)
+}
+
+pub fn normalize_charge_limit(cl: &mut ChargeLimitConfig) {
+    cl.stop_percent = cl.stop_percent.clamp(50, 95);
+    cl.resume_percent = cl.resume_percent.clamp(20, cl.stop_percent.saturating_sub(5));
+    if cl.max_temp_c > 0 {
+        cl.max_temp_c = cl.max_temp_c.clamp(35, 55);
+        cl.resume_temp_c = cl.resume_temp_c.clamp(25, cl.max_temp_c.saturating_sub(3));
+    }
 }
 
 fn normalize_config(cfg: &mut Config) {
@@ -432,17 +478,10 @@ fn normalize_config(cfg: &mut Config) {
         cfg.ftp_pasv_min = default_ftp_pasv_min();
         cfg.ftp_pasv_max = default_ftp_pasv_max();
     }
-    cfg.charge_limit.stop_percent = cfg.charge_limit.stop_percent.clamp(50, 95);
-    cfg.charge_limit.resume_percent = cfg
-        .charge_limit
-        .resume_percent
-        .clamp(20, cfg.charge_limit.stop_percent.saturating_sub(5));
+    normalize_charge_limit(&mut cfg.charge_limit);
 
     if cfg.ui.remote_access.active_provider.is_empty() {
         cfg.ui.remote_access.active_provider = default_provider();
-    }
-    if cfg.ui.remote_access.custom_links.is_empty() {
-        cfg.ui.remote_access.custom_links = default_custom_links();
     }
     if cfg.ui.services.order.is_empty() {
         cfg.ui.services = ServicesUiConfig::default();
@@ -466,6 +505,11 @@ pub fn save_config_atomic(cfg: &Config, path: &Path) -> std::io::Result<()> {
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, data)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    }
     fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -491,7 +535,7 @@ mod tests {
     }
 
     #[test]
-    fn atomic_save_and_reload_roundtrip() {
+    fn atomic_save_and_reload_preserves_empty_custom_links() {
         let dir = std::env::temp_dir().join(format!("pocketnas_cfg_test_{}", std::process::id()));
         let cfg_path = dir.join("config.json");
         let mut cfg = Config::default();
@@ -499,6 +543,9 @@ mod tests {
         cfg.charge_limit.enabled = true;
         cfg.charge_limit.stop_percent = 80;
         cfg.charge_limit.resume_percent = 50;
+        cfg.charge_limit.max_temp_c = 41;
+        cfg.charge_limit.resume_temp_c = 35;
+        cfg.ui.remote_access.custom_links.clear();
 
         save_config_atomic(&cfg, &cfg_path).expect("save config");
         let (loaded, resolved) = load_config(&dir, Some(&cfg_path));
@@ -506,6 +553,9 @@ mod tests {
         assert!(loaded.ftp_auth.read_only);
         assert!(loaded.charge_limit.enabled);
         assert_eq!(loaded.charge_limit.stop_percent, 80);
+        assert_eq!(loaded.charge_limit.max_temp_c, 41);
+        assert_eq!(loaded.charge_limit.resume_temp_c, 35);
+        assert!(loaded.ui.remote_access.custom_links.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 }

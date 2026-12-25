@@ -5,22 +5,132 @@ let isLoading = false;
 let lastListData = null;
 let filterQuery = "";
 
-const PREVIEW_EXTS = new Set([
-  "jpg", "jpeg", "png", "gif", "webp", "svg", "txt", "log", "md", "json", "pdf", "mp4", "webm", "mp3",
+const PREVIEW_IMG_EXTS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp"]);
+const PREVIEW_VID_EXTS = new Set(["mp4", "webm", "mov", "m4v"]);
+const PREVIEW_AUD_EXTS = new Set(["mp3", "wav", "ogg", "aac", "m4a", "flac"]);
+const PREVIEW_TXT_EXTS = new Set([
+  "txt", "log", "md", "json", "yml", "yaml", "toml", "sh", "rs", "js", "css", "html", "csv", "xml", "ini", "conf",
 ]);
+
 const IMG_EXTS = new Set(["jpg", "jpeg", "png", "gif", "webp", "svg", "heic", "bmp"]);
 const VID_EXTS = new Set(["mp4", "mkv", "mov", "webm", "avi", "flv", "m4v"]);
 const AUD_EXTS = new Set(["mp3", "flac", "wav", "aac", "ogg", "m4a"]);
 const ARC_EXTS = new Set(["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "apk"]);
-const TXT_EXTS = new Set(["txt", "log", "md", "json", "yml", "yaml", "toml", "sh", "rs", "js", "css", "html", "pdf"]);
+const TXT_EXTS = new Set([
+  "txt", "log", "md", "json", "yml", "yaml", "toml", "sh", "rs", "js", "css", "html", "pdf", "csv", "xml",
+]);
 
 function getExt(name) {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
+function getPreviewKind(name) {
+  const ext = getExt(name);
+  if (PREVIEW_IMG_EXTS.has(ext)) return "image";
+  if (PREVIEW_VID_EXTS.has(ext)) return "video";
+  if (PREVIEW_AUD_EXTS.has(ext)) return "audio";
+  if (PREVIEW_TXT_EXTS.has(ext)) return "text";
+  if (ext === "pdf") return "pdf";
+  return "";
+}
+
 function isPreviewable(name) {
-  return PREVIEW_EXTS.has(getExt(name));
+  return getPreviewKind(name) !== "";
+}
+
+export function closePreviewModal() {
+  const modal = document.getElementById("modal-preview");
+  const body = document.getElementById("preview-body");
+  if (body) {
+    body.querySelectorAll("video, audio").forEach((m) => {
+      try {
+        m.pause();
+        m.removeAttribute("src");
+        m.load();
+      } catch {}
+    });
+    body.innerHTML = "";
+  }
+  modal?.classList.remove("show");
+}
+
+async function openPreviewModal(filePath, fileName) {
+  const modal = document.getElementById("modal-preview");
+  const body = document.getElementById("preview-body");
+  if (!modal || !body) return;
+
+  const dlUrl = `/api/files/download?path=${encodeURIComponent(filePath)}`;
+  const inlineUrl = `${dlUrl}&inline=1`;
+  const kind = getPreviewKind(fileName);
+
+  setText("preview-modal-title", fileName);
+  const openBtn = document.getElementById("btn-preview-newtab");
+  if (openBtn) openBtn.href = inlineUrl;
+  const dlBtn = document.getElementById("btn-preview-download");
+  if (dlBtn) {
+    dlBtn.href = dlUrl;
+    dlBtn.setAttribute("download", fileName);
+  }
+
+  body.innerHTML = `<div style="color:var(--fg-dim); padding:28px; text-align:center; font-size:12.5px;">正在加载预览...</div>`;
+  modal.classList.add("show");
+
+  if (kind === "image") {
+    const img = document.createElement("img");
+    img.className = "preview-img";
+    img.src = inlineUrl;
+    img.alt = fileName;
+    body.innerHTML = "";
+    body.appendChild(img);
+  } else if (kind === "video") {
+    const video = document.createElement("video");
+    video.className = "preview-media";
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.src = inlineUrl;
+    body.innerHTML = "";
+    body.appendChild(video);
+  } else if (kind === "audio") {
+    const audio = document.createElement("audio");
+    audio.className = "preview-audio";
+    audio.controls = true;
+    audio.preload = "metadata";
+    audio.src = inlineUrl;
+    body.innerHTML = "";
+    body.appendChild(audio);
+  } else if (kind === "pdf") {
+    const iframe = document.createElement("iframe");
+    iframe.className = "preview-pdf";
+    iframe.src = inlineUrl;
+    iframe.title = fileName;
+    body.innerHTML = "";
+    body.appendChild(iframe);
+  } else if (kind === "text") {
+    try {
+      const res = await fetch(inlineUrl, { headers: { Range: "bytes=0-262143" } });
+      if (!res.ok && res.status !== 206) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      const truncated = res.status === 206 && res.headers.get("Content-Range")?.includes("/");
+      let suffix = "";
+      if (truncated) {
+        const total = parseInt(res.headers.get("Content-Range").split("/")[1], 10);
+        if (total > 262144) {
+          suffix = "\n\n--- 仅预览前 256 KB，完整内容请下载查看 ---";
+        }
+      }
+      const pre = document.createElement("pre");
+      pre.className = "preview-text";
+      pre.textContent = (text || "(空文件)") + suffix;
+      body.innerHTML = "";
+      body.appendChild(pre);
+    } catch {
+      body.innerHTML = `<div style="color:var(--err); padding:24px; text-align:center; font-size:12.5px;">文本加载失败，请点击右上角「下载」查看</div>`;
+    }
+  }
 }
 
 function fileIconSvg(name, isDir) {
@@ -110,16 +220,17 @@ function renderFileList() {
             </div>
             <div class="item-actions">
               <button class="btn btn-sm" data-fm-dir="${escapeHtml(item.path)}">进入</button>
+              <button class="btn btn-sm" data-fm-rename="${escapeHtml(item.path)}" data-fm-name="${escapeHtml(item.name)}">重命名</button>
               <button class="btn btn-sm btn-danger" data-fm-del="${escapeHtml(item.path)}" data-fm-name="${escapeHtml(item.name)}" data-fm-isdir="1">删除</button>
             </div>
           </div>
         `);
       } else {
         const dlUrl = `/api/files/download?path=${encodeURIComponent(item.path)}`;
-        const inlineUrl = `${dlUrl}&inline=1`;
+        const canPreview = isPreviewable(item.name);
         rows.push(`
           <div class="item-row">
-            <div class="item-main">
+            <div class="item-main"${canPreview ? ` style="cursor:pointer;" data-fm-preview="${escapeHtml(item.path)}" data-fm-name="${escapeHtml(item.name)}"` : ""}>
               <div class="fm-entry-btn">
                 ${fileIconSvg(item.name, false)}
                 <span style="word-break:break-all;">${escapeHtml(item.name)}</span>
@@ -127,8 +238,9 @@ function renderFileList() {
               <div class="item-desc mono">${escapeHtml(item.size_format)} · ${escapeHtml(item.modified)}</div>
             </div>
             <div class="item-actions">
-              ${isPreviewable(item.name) ? `<a class="btn btn-sm" href="${inlineUrl}" target="_blank" rel="noopener">预览</a>` : ""}
+              ${canPreview ? `<button class="btn btn-sm" data-fm-preview="${escapeHtml(item.path)}" data-fm-name="${escapeHtml(item.name)}">预览</button>` : ""}
               <a class="btn btn-sm btn-primary" href="${dlUrl}" download="${escapeHtml(item.name)}">下载</a>
+              <button class="btn btn-sm" data-fm-rename="${escapeHtml(item.path)}" data-fm-name="${escapeHtml(item.name)}">重命名</button>
               <button class="btn btn-sm btn-danger" data-fm-del="${escapeHtml(item.path)}" data-fm-name="${escapeHtml(item.name)}" data-fm-isdir="0">删除</button>
             </div>
           </div>
@@ -302,6 +414,37 @@ export function initFileBrowserEvents() {
       }
       return;
     }
+
+    const renameBtn = e.target.closest("[data-fm-rename]");
+    if (renameBtn) {
+      const targetPath = renameBtn.getAttribute("data-fm-rename");
+      const oldName = renameBtn.getAttribute("data-fm-name") || "";
+      const nextName = prompt("重命名为：", oldName);
+      if (!nextName || !nextName.trim() || nextName.trim() === oldName) return;
+      const res = await fetch("/api/files/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: targetPath, new_name: nextName.trim() }),
+      }).catch(() => null);
+      const data = await res?.json().catch(() => ({}));
+      if (res?.ok) {
+        showToast("已重命名");
+        loadFileList(currentPath);
+      } else {
+        showToast(data?.error || "重命名失败");
+      }
+      return;
+    }
+
+    const previewBtn = e.target.closest("[data-fm-preview]");
+    if (previewBtn) {
+      openPreviewModal(
+        previewBtn.getAttribute("data-fm-preview") || "",
+        previewBtn.getAttribute("data-fm-name") || "预览"
+      );
+      return;
+    }
+
     const dirBtn = e.target.closest("[data-fm-dir]");
     if (dirBtn) {
       loadFileList(dirBtn.getAttribute("data-fm-dir") || "/");

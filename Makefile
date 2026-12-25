@@ -1,4 +1,4 @@
-VERSION := v4.3.0
+VERSION := v4.4.0
 ANDROID_API := 28
 ANDROID_TARGET := aarch64-linux-android
 UNAME_S := $(shell uname -s)

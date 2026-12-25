@@ -46,8 +46,13 @@ fn read_prop_map() -> HashMap<String, String> {
     let prop_paths = [
         "/system/build.prop",
         "/vendor/build.prop",
+        "/vendor/etc/build.prop",
         "/product/build.prop",
+        "/product/etc/build.prop",
         "/system_ext/build.prop",
+        "/system_ext/etc/build.prop",
+        "/odm/build.prop",
+        "/odm/etc/build.prop",
         "/default.prop",
         "/prop.default",
     ];
@@ -69,6 +74,38 @@ fn read_prop_map() -> HashMap<String, String> {
             }
         }
     }
+
+    // One-time getprop fallback on modern Android (12-16) where build.prop may be split/restricted
+    if cfg!(target_os = "android")
+        && (!props.contains_key("ro.product.model") || !props.contains_key("ro.soc.model"))
+    {
+        for key in [
+            "ro.product.brand",
+            "ro.product.manufacturer",
+            "ro.product.model",
+            "ro.product.marketname",
+            "ro.vendor.marketname",
+            "ro.build.version.release",
+            "ro.soc.model",
+            "ro.board.platform",
+            "ro.hardware",
+        ] {
+            if props.contains_key(key) {
+                continue;
+            }
+            if let Ok(out) = std::process::Command::new("/system/bin/getprop")
+                .arg(key)
+                .output()
+                && out.status.success()
+            {
+                let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !val.is_empty() {
+                    props.insert(key.to_string(), val);
+                }
+            }
+        }
+    }
+
     props
 }
 
@@ -219,10 +256,8 @@ pub fn detect_hardware_info(battery_design_mah: u32) -> StaticHardwareInfo {
                             cpu_part_map.insert(cur_cpu, decoded.to_string());
                         }
                     }
-                    "Hardware" => {
-                        if !v.is_empty() {
-                            hardware_keys.push(v.to_string());
-                        }
+                    "Hardware" if !v.is_empty() => {
+                        hardware_keys.push(v.to_string());
                     }
                     _ => {}
                 }
@@ -234,12 +269,11 @@ pub fn detect_hardware_info(battery_design_mah: u32) -> StaticHardwareInfo {
     let mut cpu_indices: Vec<usize> = Vec::new();
     if let Ok(entries) = fs::read_dir("/sys/devices/system/cpu") {
         for entry in entries.flatten() {
-            if let Some(name) = entry.file_name().to_str() {
-                if let Some(num_str) = name.strip_prefix("cpu") {
-                    if let Ok(idx) = num_str.parse::<usize>() {
-                        cpu_indices.push(idx);
-                    }
-                }
+            if let Some(name) = entry.file_name().to_str()
+                && let Some(num_str) = name.strip_prefix("cpu")
+                && let Ok(idx) = num_str.parse::<usize>()
+            {
+                cpu_indices.push(idx);
             }
         }
     }
@@ -336,12 +370,12 @@ pub fn detect_hardware_info(battery_design_mah: u32) -> StaticHardwareInfo {
     }
 
     // Live Adreno GPU model if available
-    if Path::new("/sys/class/kgsl/kgsl-3d0/gpu_model").exists() {
-        if let Ok(gpu) = fs::read_to_string("/sys/class/kgsl/kgsl-3d0/gpu_model") {
-            let trimmed = gpu.trim();
-            if !trimmed.is_empty() {
-                info.gpu_model = trimmed.to_string();
-            }
+    if Path::new("/sys/class/kgsl/kgsl-3d0/gpu_model").exists()
+        && let Ok(gpu) = fs::read_to_string("/sys/class/kgsl/kgsl-3d0/gpu_model")
+    {
+        let trimmed = gpu.trim();
+        if !trimmed.is_empty() {
+            info.gpu_model = trimmed.to_string();
         }
     }
 
@@ -365,8 +399,7 @@ pub fn calculate_cluster_usages(
                         valid += 1;
                     }
                 }
-                if valid > 0 {
-                    let avg = sum / valid;
+                if let Some(avg) = sum.checked_div(valid) {
                     next.usage = avg;
                     next.usage_percent = avg;
                 }

@@ -1,6 +1,6 @@
 import { drawCpuChart, drawNetChart, initChartInteractions } from "./charts.js";
 import { initCommandPalette } from "./command.js";
-import { initFileBrowserEvents, loadFileList } from "./files.js";
+import { closePreviewModal, initFileBrowserEvents, loadFileList } from "./files.js";
 import { generateQrSvg } from "./qrcode.js";
 import {
   renderRemoteAccessTab,
@@ -15,6 +15,7 @@ import { copyText, parseSpeedToKB, setText, showToast } from "./utils.js";
 let pollTimer = null;
 let eventSource = null;
 let failStreak = 0;
+let activeLogSource = "service"; // "service" | "openlist"
 
 const TAB_TITLES = {
   "tab-overview": "系统概览",
@@ -129,7 +130,7 @@ async function loadBackendConfig() {
 
 function syncSettingsUI() {
   const cfg = state.currentConfig;
-  setText("sidebar-version", `${cfg.version || "v4.2.1"} · Rust`);
+  setText("sidebar-version", `${cfg.version || "v4.4.0"} · Rust`);
 
   const ftp = cfg.ftp_auth || {};
   const chkFtp = document.getElementById("chk-ftp-auth");
@@ -159,6 +160,10 @@ function syncSettingsUI() {
   if (clStop) clStop.value = cl.stop_percent ?? 80;
   const clRes = document.getElementById("input-charge-resume");
   if (clRes) clRes.value = cl.resume_percent ?? 50;
+  const clTempMax = document.getElementById("input-charge-temp-max");
+  if (clTempMax) clTempMax.value = cl.max_temp_c ?? 42;
+  const clTempRes = document.getElementById("input-charge-temp-resume");
+  if (clTempRes) clTempRes.value = cl.resume_temp_c ?? 36;
 
   const wa = cfg.web_auth || {};
   const chkWa = document.getElementById("chk-web-auth");
@@ -221,6 +226,44 @@ async function saveSecurityPartial(payload, successMsg) {
     }
   } catch {
     showToast("网络请求异常");
+  }
+}
+
+function exportConfigBackup() {
+  const link = document.createElement("a");
+  link.href = `/api/config/export?t=${Date.now()}`;
+  link.download = "pocketnas-backup.json";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  showToast("正在下载配置备份 (不含密码)");
+}
+
+async function importConfigBackupFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const res = await fetch("/api/config/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data.error || "导入失败，请确认备份文件格式正确");
+      return;
+    }
+    if (data.config) {
+      state.currentConfig = data.config;
+    }
+    syncSettingsUI();
+    updateQuickLinks();
+    renderRemoteAccessTab(true);
+    renderServicesLists(state.latestServices);
+    showToast(data.message || "配置备份已导入并生效");
+  } catch {
+    showToast("备份文件解析失败，请选择有效的 JSON 备份");
   }
 }
 
@@ -314,25 +357,42 @@ function applyStatusSnapshot(data) {
     const cl = data.charge_limit;
     const clTopBadge = document.getElementById("badge-charge-limit");
     const clNodeBadge = document.getElementById("charge-node-badge");
-    setText("charge-node-path", `控制节点: ${cl.control_node}`);
+    const tempInfo = cl.battery_temp_c !== null && cl.battery_temp_c !== undefined ? ` · 当前 ${cl.battery_temp_c}°C` : "";
+    setText("charge-node-path", `控制节点: ${cl.control_node}${tempInfo}`);
     if (clTopBadge) {
       if (!cl.supported) {
         clTopBadge.className = "badge";
         clTopBadge.textContent = "充电保护: 不支持";
       } else if (cl.enabled) {
-        clTopBadge.className = cl.state === "charging_paused" ? "badge warn" : "badge ok";
-        clTopBadge.textContent =
-          cl.state === "charging_paused"
-            ? `已停充 (${cl.stop_percent}%)`
-            : `充电保护 ${cl.resume_percent}-${cl.stop_percent}%`;
+        if (cl.state === "charging_paused" && cl.pause_reason === "thermal") {
+          clTopBadge.className = "badge err";
+          clTopBadge.textContent = `高温停充 (${cl.battery_temp_c ?? cl.max_temp_c}°C)`;
+        } else if (cl.state === "charging_paused") {
+          clTopBadge.className = "badge warn";
+          clTopBadge.textContent = `电量停充 (${cl.stop_percent}%)`;
+        } else {
+          clTopBadge.className = "badge ok";
+          clTopBadge.textContent = `充电保护 ${cl.resume_percent}-${cl.stop_percent}%`;
+        }
       } else {
         clTopBadge.className = "badge";
         clTopBadge.textContent = "充电保护: 关";
       }
     }
     if (clNodeBadge) {
-      clNodeBadge.className = cl.supported ? "badge ok" : "badge warn";
-      clNodeBadge.textContent = cl.supported ? cl.state : "不支持";
+      if (!cl.supported) {
+        clNodeBadge.className = "badge warn";
+        clNodeBadge.textContent = "不支持";
+      } else if (cl.state === "charging_paused" && cl.pause_reason === "thermal") {
+        clNodeBadge.className = "badge err";
+        clNodeBadge.textContent = "高温停充";
+      } else if (cl.state === "charging_paused") {
+        clNodeBadge.className = "badge warn";
+        clNodeBadge.textContent = "电量停充";
+      } else {
+        clNodeBadge.className = "badge ok";
+        clNodeBadge.textContent = cl.enabled ? "保护运行中" : "节点可用";
+      }
     }
   }
 
@@ -598,8 +658,9 @@ async function pushClipboard() {
 }
 
 async function fetchLogs() {
+  const endpoint = activeLogSource === "openlist" ? "/api/openlist/logs" : "/api/logs";
   try {
-    const res = await fetch("/api/logs?t=" + Date.now());
+    const res = await fetch(`${endpoint}?t=${Date.now()}`);
     if (res.ok) {
       const data = await res.json();
       setText("log-path-desc", `${data.path} (最近 ${data.lines} 行)`);
@@ -612,6 +673,27 @@ async function fetchLogs() {
   } catch {}
 }
 
+async function clearActiveLogs() {
+  const label = activeLogSource === "openlist" ? "OpenList" : "PocketNAS";
+  if (!confirm(`确定清空 ${label} 运行日志吗？`)) return;
+  const endpoint = activeLogSource === "openlist" ? "/api/openlist/logs" : "/api/logs";
+  const res = await fetch(endpoint, { method: "DELETE" }).catch(() => null);
+  const data = await res?.json().catch(() => ({}));
+  if (res?.ok) {
+    showToast(data.message || "日志已清空");
+    fetchLogs();
+  } else {
+    showToast(data.error || "清空日志失败");
+  }
+}
+
+function switchLogSource(src) {
+  activeLogSource = src === "openlist" ? "openlist" : "service";
+  document.getElementById("btn-log-src-service")?.classList.toggle("active", activeLogSource === "service");
+  document.getElementById("btn-log-src-openlist")?.classList.toggle("active", activeLogSource === "openlist");
+  fetchLogs();
+}
+
 function bindEvents() {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
@@ -621,14 +703,21 @@ function bindEvents() {
   });
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.getElementById(btn.getAttribute("data-close-modal"))?.classList.remove("show");
+      const id = btn.getAttribute("data-close-modal");
+      if (id === "modal-preview") closePreviewModal();
+      else document.getElementById(id)?.classList.remove("show");
     });
   });
 
-  const doRefresh = () => {
-    if (pollTimer) clearTimeout(pollTimer);
-    pollStep();
-    showToast("已刷新");
+  const doRefresh = async () => {
+    await fetchStatus();
+    if (state.activeTab === "tab-files") {
+      loadFileList();
+      fetchOpenListStatus();
+    } else if (state.activeTab === "tab-system") {
+      fetchLogs();
+    }
+    showToast("已刷新实时数据");
   };
   document.getElementById("btn-theme-toggle")?.addEventListener("click", toggleTheme);
   document.getElementById("btn-mobile-theme")?.addEventListener("click", toggleTheme);
@@ -714,11 +803,14 @@ function bindEvents() {
   document.getElementById("btn-speedtest-run")?.addEventListener("click", handleSpeedtestToggle);
 
   // Logs & System control
+  document.getElementById("btn-log-src-service")?.addEventListener("click", () => switchLogSource("service"));
+  document.getElementById("btn-log-src-openlist")?.addEventListener("click", () => switchLogSource("openlist"));
   document.getElementById("btn-refresh-logs")?.addEventListener("click", fetchLogs);
+  document.getElementById("btn-clear-logs")?.addEventListener("click", clearActiveLogs);
   document.getElementById("btn-restart-daemon")?.addEventListener("click", async () => {
-    if (!confirm("确定重启 PocketNAS 守护进程吗？看门狗会在几秒内自动拉起。")) return;
+    if (!confirm("确定重启 PocketNAS 守护进程吗？看门狗会在 2 秒内自动拉起。")) return;
     const res = await fetch("/api/system/restart", { method: "POST" }).catch(() => null);
-    if (res?.ok) showToast("已发送重启指令，请稍候刷新");
+    if (res?.ok) showToast("已发送平滑重启指令，2 秒后自动恢复");
   });
   document.getElementById("btn-reboot-device")?.addEventListener("click", async () => {
     if (!confirm("警告：确定要重启这台 Android 设备吗？")) return;
@@ -743,15 +835,19 @@ function bindEvents() {
   });
 
   document.getElementById("btn-save-charge")?.addEventListener("click", () => {
+    const rawMaxT = parseInt(document.getElementById("input-charge-temp-max")?.value, 10);
+    const rawResT = parseInt(document.getElementById("input-charge-temp-resume")?.value, 10);
     saveSecurityPartial(
       {
         charge_limit: {
           enabled: !!document.getElementById("chk-charge-limit")?.checked,
           stop_percent: parseInt(document.getElementById("input-charge-stop")?.value, 10) || 80,
           resume_percent: parseInt(document.getElementById("input-charge-resume")?.value, 10) || 50,
+          max_temp_c: Number.isFinite(rawMaxT) ? rawMaxT : 42,
+          resume_temp_c: Number.isFinite(rawResT) ? rawResT : 36,
         },
       },
-      "智能充电保护阈值已保存"
+      "智能充电与温控保护策略已保存"
     );
   });
 
@@ -771,6 +867,17 @@ function bindEvents() {
     state.currentConfig.ui.services.visible.smb = !!e.target.checked;
     await persistUIConfig("SMB 显示偏好已保存");
   });
+
+  // Config Backup Export / Import
+  document.getElementById("btn-export-config")?.addEventListener("click", exportConfigBackup);
+  const importInput = document.getElementById("input-import-config");
+  document.getElementById("btn-import-config")?.addEventListener("click", () => {
+    if (importInput) {
+      importInput.value = "";
+      importInput.click();
+    }
+  });
+  importInput?.addEventListener("change", (e) => importConfigBackupFile(e.target.files?.[0]));
 
   // Modals: Custom Links & Services
   document.getElementById("btn-add-link")?.addEventListener("click", () => {
@@ -845,8 +952,9 @@ function bindEvents() {
       renderRemoteAccessTab(true);
       startTelemetry();
     } else {
+      const errData = await res?.json().catch(() => null);
       if (errEl) {
-        errEl.textContent = "密码不正确，请重试";
+        errEl.textContent = errData?.message || "密码不正确，请重试";
         errEl.style.display = "block";
       }
     }
@@ -933,12 +1041,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     openQr: openQrModal,
     toggleTheme,
     triggerRescan: () => document.getElementById("btn-trigger-rescan")?.click(),
+    exportConfig: exportConfigBackup,
+    onCloseModals: closePreviewModal,
   });
 
   // Close any modal when clicking its dimmed backdrop
   document.querySelectorAll(".modal-mask").forEach((mask) => {
     mask.addEventListener("click", (e) => {
-      if (e.target === mask) mask.classList.remove("show");
+      if (e.target === mask) {
+        if (mask.id === "modal-preview") closePreviewModal();
+        else mask.classList.remove("show");
+      }
     });
   });
 

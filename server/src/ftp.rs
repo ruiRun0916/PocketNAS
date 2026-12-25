@@ -1,9 +1,10 @@
 use crate::config::FtpAuthConfig;
-use chrono::{DateTime, Local};
+use crate::crypto;
+use chrono::{DateTime, Local, Utc};
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs::File;
@@ -13,6 +14,9 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::RwLock;
 use tokio::time::timeout;
 
+const MAX_CTRL_LINE_BYTES: usize = 4096;
+const IDLE_TIMEOUT_SECS: u64 = 600;
+
 #[derive(Clone)]
 pub struct FtpServerConfig {
     pub port: u16,
@@ -20,6 +24,7 @@ pub struct FtpServerConfig {
     pub pasv_max: u16,
     pub root_dir: PathBuf,
     pub auth: Arc<RwLock<FtpAuthConfig>>,
+    pub auth_generation: Arc<AtomicU64>,
 }
 
 pub fn spawn_ftp_server(cfg: FtpServerConfig) {
@@ -41,16 +46,20 @@ pub fn spawn_ftp_server(cfg: FtpServerConfig) {
                 Ok((stream, _peer)) => {
                     let root = clean_root.clone();
                     let auth = Arc::clone(&cfg.auth);
+                    let auth_gen = Arc::clone(&cfg.auth_generation);
                     let cursor = Arc::clone(&pasv_cursor);
                     let pasv_min = cfg.pasv_min;
                     let pasv_max = cfg.pasv_max;
                     tokio::spawn(async move {
                         let initial_auth = auth.read().await.clone();
+                        let initial_gen = auth_gen.load(Ordering::Acquire);
                         let mut session = FtpSession::new(
                             stream,
                             root,
                             auth,
+                            auth_gen,
                             !initial_auth.enabled,
+                            initial_gen,
                             pasv_min,
                             pasv_max,
                             cursor,
@@ -71,7 +80,10 @@ struct FtpSession {
     root_dir: PathBuf,
     cwd: String,
     auth_live: Arc<RwLock<FtpAuthConfig>>,
+    auth_generation: Arc<AtomicU64>,
     authed: bool,
+    authed_gen: u64,
+    failed_logins: u32,
     pending_user: Option<String>,
     pasv_min: u16,
     pasv_max: u16,
@@ -82,11 +94,14 @@ struct FtpSession {
 }
 
 impl FtpSession {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         stream: TcpStream,
         root_dir: PathBuf,
         auth_live: Arc<RwLock<FtpAuthConfig>>,
+        auth_generation: Arc<AtomicU64>,
         authed: bool,
+        authed_gen: u64,
         pasv_min: u16,
         pasv_max: u16,
         pasv_cursor: Arc<AtomicU16>,
@@ -100,7 +115,10 @@ impl FtpSession {
             root_dir,
             cwd: "/".into(),
             auth_live,
+            auth_generation,
             authed,
+            authed_gen,
+            failed_logins: 0,
             pending_user: None,
             pasv_min,
             pasv_max,
@@ -121,6 +139,20 @@ impl FtpSession {
         self.auth_live.read().await.read_only
     }
 
+    async fn is_authorized_now(&mut self) -> bool {
+        let cur_gen = self.auth_generation.load(Ordering::Acquire);
+        let auth = self.auth_live.read().await;
+        if !auth.enabled {
+            return true;
+        }
+        if self.authed && self.authed_gen == cur_gen {
+            return true;
+        }
+        // Auth was enabled or credentials rotated while session was open -> revoke!
+        self.authed = false;
+        false
+    }
+
     async fn run(&mut self) {
         if self
             .send("220 PocketNAS Pro (Rust) Secure FTP Server Ready.")
@@ -134,9 +166,18 @@ impl FtpSession {
 
         loop {
             line.clear();
-            match self.reader.read_line(&mut line).await {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {}
+            let read_res = timeout(
+                Duration::from_secs(IDLE_TIMEOUT_SECS),
+                self.reader.read_line(&mut line),
+            )
+            .await;
+            match read_res {
+                Ok(Ok(0)) | Ok(Err(_)) | Err(_) => break,
+                Ok(Ok(n)) if n > MAX_CTRL_LINE_BYTES => {
+                    let _ = self.send("500 Line too long.").await;
+                    break;
+                }
+                Ok(Ok(_)) => {}
             }
 
             let trimmed = line.trim();
@@ -156,24 +197,40 @@ impl FtpSession {
                     let auth = self.auth_live.read().await;
                     if !auth.enabled {
                         self.authed = true;
+                        self.authed_gen = self.auth_generation.load(Ordering::Acquire);
                     }
                     drop(auth);
                     let _ = self.send("331 User name okay, need password.").await;
                     continue;
                 }
                 "PASS" => {
+                    let cur_gen = self.auth_generation.load(Ordering::Acquire);
                     let auth = self.auth_live.read().await.clone();
                     if !auth.enabled {
                         self.authed = true;
+                        self.authed_gen = cur_gen;
+                        self.failed_logins = 0;
                         let _ = self.send("230 User logged in, proceed.").await;
                     } else {
                         let user_ok = self.pending_user.as_deref() == Some(auth.username.as_str());
-                        let pass_ok = !auth.password.is_empty() && arg == auth.password;
+                        let pass_ok = crypto::verify_password(arg, &auth.password);
                         if user_ok && pass_ok {
                             self.authed = true;
+                            self.authed_gen = cur_gen;
+                            self.failed_logins = 0;
                             let _ = self.send("230 User logged in, proceed.").await;
                         } else {
                             self.authed = false;
+                            self.failed_logins = self.failed_logins.saturating_add(1);
+                            if self.failed_logins >= 3 {
+                                tokio::time::sleep(Duration::from_millis(1200)).await;
+                            }
+                            if self.failed_logins >= 6 {
+                                let _ = self
+                                    .send("421 Too many failed login attempts. Closing connection.")
+                                    .await;
+                                break;
+                            }
                             let _ = self.send("530 Login incorrect.").await;
                         }
                     }
@@ -189,7 +246,7 @@ impl FtpSession {
                 }
                 "FEAT" => {
                     let _ = self
-                        .send("211-Features:\r\n UTF8\r\n SIZE\r\n PASV\r\n EPSV\r\n REST STREAM\r\n211 End")
+                        .send("211-Features:\r\n UTF8\r\n SIZE\r\n MDTM\r\n PASV\r\n EPSV\r\n REST STREAM\r\n211 End")
                         .await;
                     continue;
                 }
@@ -200,7 +257,7 @@ impl FtpSession {
                 _ => {}
             }
 
-            if !self.authed {
+            if !self.is_authorized_now().await {
                 let _ = self.send("530 Please login with USER and PASS.").await;
                 continue;
             }
@@ -251,7 +308,8 @@ impl FtpSession {
                 }
                 "PASV" => self.handle_pasv().await,
                 "EPSV" => self.handle_epsv().await,
-                "LIST" | "NLST" => self.handle_list(arg).await,
+                "LIST" => self.handle_list(arg, false).await,
+                "NLST" => self.handle_list(arg, true).await,
                 "RETR" => self.handle_retr(arg).await,
                 "STOR" => self.handle_stor(arg).await,
                 "DELE" => match safe_resolve_path(&self.root_dir, &self.cwd, arg, false) {
@@ -335,6 +393,22 @@ impl FtpSession {
                         let _ = self.send("550 Access denied.").await;
                     }
                 },
+                "MDTM" => match safe_resolve_path(&self.root_dir, &self.cwd, arg, false) {
+                    Ok(target) => match tokio::fs::metadata(&target).await.and_then(|m| m.modified())
+                    {
+                        Ok(mtime) => {
+                            let dt: DateTime<Utc> = DateTime::<Utc>::from(mtime);
+                            let msg = format!("213 {}", dt.format("%Y%m%d%H%M%S"));
+                            let _ = self.send(&msg).await;
+                        }
+                        Err(_) => {
+                            let _ = self.send("550 Could not get modification time.").await;
+                        }
+                    },
+                    Err(_) => {
+                        let _ = self.send("550 Access denied.").await;
+                    }
+                },
                 _ => {
                     let _ = self.send("502 Command not implemented.").await;
                 }
@@ -348,10 +422,10 @@ impl FtpSession {
         for _ in 0..span {
             let prev = self.pasv_cursor.fetch_add(1, Ordering::Relaxed);
             let port = self.pasv_min + ((prev.saturating_sub(self.pasv_min)) % span);
-            if let Ok(l) = TcpListener::bind(("0.0.0.0", port)).await {
-                if let Ok(local) = l.local_addr() {
-                    return Some((l, local.port()));
-                }
+            if let Ok(l) = TcpListener::bind(("0.0.0.0", port)).await
+                && let Ok(local) = l.local_addr()
+            {
+                return Some((l, local.port()));
             }
         }
         let l = TcpListener::bind("0.0.0.0:0").await.ok()?;
@@ -398,8 +472,8 @@ impl FtpSession {
         }
     }
 
-    async fn handle_list(&mut self, arg: &str) {
-        let clean_arg = if arg.starts_with('-') { "" } else { arg };
+    async fn handle_list(&mut self, arg: &str, names_only: bool) {
+        let clean_arg = strip_list_flags(arg);
         let Ok(target) = safe_resolve_path(&self.root_dir, &self.cwd, clean_arg, false) else {
             let _ = self.send("550 Access denied.").await;
             return;
@@ -419,6 +493,14 @@ impl FtpSession {
 
         let mut buf = String::new();
         while let Ok(Some(entry)) = rd.next_entry().await {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(".pnas_upload_") {
+                continue;
+            }
+            if names_only {
+                buf.push_str(&format!("{name}\r\n"));
+                continue;
+            }
             let Ok(meta) = entry.metadata().await else {
                 continue;
             };
@@ -431,7 +513,6 @@ impl FtpSession {
                 .modified()
                 .map(DateTime::<Local>::from)
                 .unwrap_or_else(|_| Local::now());
-            let name = entry.file_name().to_string_lossy().into_owned();
             buf.push_str(&format!(
                 "{mode} 1 owner group {:10} {} {name}\r\n",
                 meta.len(),
@@ -503,6 +584,18 @@ impl FtpSession {
     }
 }
 
+/// Strips leading option tokens like `-la` or `-a -l` from `LIST -la /some/dir`.
+fn strip_list_flags(arg: &str) -> &str {
+    let mut rest = arg.trim();
+    while rest.starts_with('-') {
+        match rest.split_once(char::is_whitespace) {
+            Some((_, tail)) => rest = tail.trim_start(),
+            None => return "",
+        }
+    }
+    rest
+}
+
 fn normalize_virtual_cwd(cwd: &str, user_path: &str) -> String {
     let combined = if user_path.starts_with('/') {
         PathBuf::from(user_path)
@@ -526,6 +619,8 @@ fn normalize_virtual_cwd(cwd: &str, user_path: &str) -> String {
     }
 }
 
+/// Resolves an FTP path strictly within `clean_root`, blocking BOTH direct and
+/// intermediate symlink escapes.
 pub fn safe_resolve_path(
     clean_root: &Path,
     cwd: &str,
@@ -544,25 +639,33 @@ pub fn safe_resolve_path(
         return Err("path outside root");
     }
 
-    if let Ok(meta) = fs::symlink_metadata(&target) {
-        if meta.file_type().is_symlink() {
-            let real = fs::canonicalize(&target).map_err(|_| "invalid symlink")?;
-            if !real.starts_with(clean_root) {
-                return Err("symlink escape");
-            }
-            return Ok(real);
+    // Check every existing ancestor / target via canonicalize to defeat intermediate symlinks!
+    if fs::symlink_metadata(&target).is_ok() {
+        let real = fs::canonicalize(&target).map_err(|_| "invalid symlink")?;
+        if !real.starts_with(clean_root) {
+            return Err("symlink escape");
         }
-        return Ok(target);
+        return Ok(real);
     }
 
-    if for_creation {
-        if let Some(parent) = target.parent() {
-            if let Ok(real_parent) = fs::canonicalize(parent) {
-                if !real_parent.starts_with(clean_root) {
-                    return Err("parent symlink escape");
-                }
+    // Target does not exist yet: walk up to nearest existing ancestor and verify jail
+    let mut probe = target.parent();
+    while let Some(anc) = probe {
+        if fs::symlink_metadata(anc).is_ok() {
+            let real_anc = fs::canonicalize(anc).map_err(|_| "invalid ancestor symlink")?;
+            if !real_anc.starts_with(clean_root) {
+                return Err("ancestor symlink escape");
             }
+            break;
         }
+        if anc == clean_root {
+            break;
+        }
+        probe = anc.parent();
+    }
+
+    if !for_creation && !target.exists() {
+        return Ok(target);
     }
 
     Ok(target)
@@ -575,13 +678,44 @@ mod tests {
     #[test]
     fn path_traversal_is_blocked() {
         let root = std::env::temp_dir().join(format!("pocketnas_ftp_test_{}", std::process::id()));
-        let _ = fs::create_dir_all(&root);
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
         let clean = fs::canonicalize(&root).unwrap();
 
         let p = safe_resolve_path(&clean, "/", "../../../../etc/passwd", false).unwrap();
         assert!(p.starts_with(&clean));
         assert_eq!(p, clean.join("etc/passwd"));
 
+        assert_eq!(strip_list_flags("-la /DCIM/Camera"), "/DCIM/Camera");
+        assert_eq!(strip_list_flags("-a"), "");
+        assert_eq!(strip_list_flags("/Movies"), "/Movies");
+
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn intermediate_symlink_escape_is_blocked() {
+        use std::os::unix::fs::symlink;
+
+        let base = std::env::temp_dir().join(format!("pocketnas_ftp_sym_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("root");
+        let outside = base.join("outside");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret.txt"), b"topsecret").unwrap();
+
+        symlink(&outside, root.join("escape")).unwrap();
+        let clean = fs::canonicalize(&root).unwrap();
+
+        // Direct symlink access blocked
+        assert!(safe_resolve_path(&clean, "/", "/escape", false).is_err());
+        // Intermediate symlink traversal blocked (previously bypassed!)
+        assert!(safe_resolve_path(&clean, "/", "/escape/secret.txt", false).is_err());
+        // Creating a file through symlink blocked
+        assert!(safe_resolve_path(&clean, "/", "/escape/new.txt", true).is_err());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

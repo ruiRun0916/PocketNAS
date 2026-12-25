@@ -209,7 +209,7 @@ fn scan_blocking(root: &Path) -> StorageDetailSnapshot {
         };
         for entry in entries.flatten() {
             visited += 1;
-            if visited % 1000 == 0 {
+            if visited.is_multiple_of(1000) {
                 std::thread::yield_now();
             }
 

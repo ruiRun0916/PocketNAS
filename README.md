@@ -1,7 +1,7 @@
 # 口袋 NAS · PocketNAS Pro
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v4.3.0-blue?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Release-v4.4.0-blue?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/Architecture-ARM64%20Zero--GC-green?style=flat-square" alt="Architecture" />
   <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20Magisk%20%7C%20APatch-blueviolet?style=flat-square" alt="Root" />

@@ -20,15 +20,18 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+          components: clippy
 
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
 
-      - name: Run Rust unit tests
+      - name: Run Clippy lints & Rust unit tests
         working-directory: server
-        run: cargo test
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test
 
       - name: Cross-compile Android ARM64 release binary
         working-directory: server
@@ -59,7 +62,7 @@ jobs:
             echo "title=PocketNAS Pro ${VER} (Lite & Full)" >> "$GITHUB_OUTPUT"
           fi
 
-          # 1. Lite Edition (~730 KB)
+          # 1. Lite Edition (~750 KB)
           zip -r9 "PocketNAS-Pro-${VER}-Lite.zip" \
             module.prop customize.sh service.sh action.sh LICENSE README.md CHANGELOG.md \
             config/config.json config/services.json \
@@ -70,7 +73,9 @@ jobs:
           curl -fsSL -o /tmp/openlist_dl/openlist.tar.gz \
             "https://github.com/OpenListTeam/OpenList/releases/latest/download/openlist-android-arm64.tar.gz"
           tar -xzf /tmp/openlist_dl/openlist.tar.gz -C /tmp/openlist_dl
-          cp /tmp/openlist_dl/openlist bin/openlist
+          OPENLIST_BIN=$(find /tmp/openlist_dl -type f -name openlist | head -n1)
+          test -n "${OPENLIST_BIN}"
+          cp "${OPENLIST_BIN}" bin/openlist
           chmod 755 bin/openlist
 
           zip -r9 "PocketNAS-Pro-${VER}-Full.zip" \
@@ -99,7 +104,7 @@ jobs:
         run: |
           VER="${{ steps.pkg.outputs.version }}"
           VER_CODE=$(grep '^versionCode=' module.prop | cut -d'=' -f2)
-          cat > update.json <<EOF
+          cat > /tmp/update.json.new <<EOF
           {
             "version": "${VER}",
             "versionCode": ${VER_CODE},
@@ -111,7 +116,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git checkout -B main origin/main
-          cp update.json /tmp/update.json.new
           mv /tmp/update.json.new update.json
           if ! git diff --quiet update.json; then
             git add update.json
